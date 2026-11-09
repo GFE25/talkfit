@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=30"></script>
+<script src="config.js?v=31"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -476,6 +476,33 @@ input, select, textarea { font-family: inherit; }
 .period-night    { background: rgba(142,142,147,0.15); color: var(--fg2); }
 .sess-chev { color: var(--fg3); font-size: 16px; flex-shrink: 0; }
 .hist-empty { padding: 60px 0; text-align: center; font-size: 14px; color: var(--fg3); }
+.hist-sum{display:flex;gap:10px;margin:4px 0 6px}
+.hist-sum .hs{flex:1;background:var(--surface);border-radius:var(--r-sm);padding:10px 12px}
+.hist-sum .hs-v{font-family:var(--mono);font-size:17px;font-weight:600}
+.hist-sum .hs-k{font-size:11px;color:var(--fg2);margin-top:2px}
+.hist-tabs{display:flex;gap:6px;margin:10px 0 2px}
+.hist-tab{flex:1;height:34px;border-radius:100px;background:var(--surface);color:var(--fg2);font-size:13px;font-weight:600}
+.hist-tab.on{background:var(--accent);color:#fff}
+.sess-row{cursor:pointer}
+.sess-row.open .sess-chev{transform:rotate(90deg)}
+.sess-chev{transition:transform .2s}
+.sess-detail{padding:2px 0 14px 48px;border-bottom:1px solid var(--border)}
+.sess-detail.ex{padding-left:0}
+.sd-meta{font-size:12px;color:var(--fg2);margin-bottom:8px}
+.sd-ex{margin:8px 0}
+.sd-ex-h{display:flex;align-items:baseline;gap:8px;font-size:14px;font-weight:600}
+.sd-ex-h .m{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--fg2);font-weight:400}
+.sd-sets{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.sd-set{font-family:var(--mono);font-size:12px;padding:3px 8px;border-radius:6px;background:var(--surface);color:var(--fg)}
+.sd-set.best{outline:1px solid var(--accent);color:var(--accent)}
+.prev-bar{display:none;flex-shrink:0;width:calc(100% - 40px);margin:0 20px 6px;padding:8px 14px;border-radius:var(--r-sm);background:var(--surface);font-size:12px;color:var(--fg2);transition:box-shadow .3s}
+.prev-bar.flash{box-shadow:0 0 0 2px var(--accent)}
+.prev-bar .pb-h{display:flex;gap:8px;align-items:baseline}
+.prev-bar .pb-h b{color:var(--fg);font-size:13px}
+.prev-bar .pb-h .r{margin-left:auto}
+.prev-bar .sd-sets{margin-top:6px}
+.finish-count{display:none;flex-shrink:0;align-items:center;gap:10px;width:calc(100% - 40px);margin:0 20px 8px;padding:10px 14px;border-radius:var(--r-sm);background:linear-gradient(135deg,rgba(79,127,255,.25),rgba(123,92,255,.25));font-size:14px;font-weight:600}
+.finish-count button{margin-left:auto;height:32px;padding:0 14px;border-radius:100px;background:var(--surface);color:var(--fg);font-size:13px;font-weight:600}
 
 /* ══════════════════════════
    SHEETS
@@ -775,7 +802,11 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
       <!-- iOS Safari は「ホーム画面に追加」していないサイトの保存データを、
            7日間開かないと消すことがある。記録が消える前に必ず案内する。 -->
+      <!-- 今の種目の前回の記録。「ラットプル前回どれくらいだっけ？」をその場で解決する -->
+      <div class="prev-bar" id="prevBar"></div>
       <div class="rest-bar" id="restBar"></div>
+      <!-- 「終了です」と言われた時の確認。数秒で終了、押せば続けられる -->
+      <div class="finish-count" id="finishCount"><span id="finishCountTxt"></span><button id="finishCancel">続ける</button></div>
       <button class="finish-btn" id="finishBtn" style="display:none">筋トレを終了して結果を見る</button>
 
       <!-- 他のアプリ（Spotify等）にマイクを止められた時に出す -->
@@ -1154,7 +1185,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
 <script>
 // ───── Constants ─────
-const BUILD = 30; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 31; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1584,6 +1615,45 @@ function renderNowBar() {
     (def && def.time) ? '秒数で記録' :
     (def && def.bw)   ? '自重・回数のみ' :
     (w!=null)         ? w + 'kg で継続' : '重量を言ってください';
+  renderPrevBar();
+}
+
+// ───── 前回の記録 ─────
+function dayKeyOf(ts){ const d=new Date(ts); return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(); }
+function fmtDay(ts){ const d=new Date(ts); return `${d.getMonth()+1}/${d.getDate()}(${DAY[d.getDay()]})`; }
+function setChip(s){ return s.seconds!=null ? fmtSet(s) : (s.weight!=null ? `${s.weight}×${s.reps??'?'}` : `${s.reps??'?'}回`); }
+// その種目を最後にやった日（今日を除く）のセット一覧と、これまでの最高重量
+function lastSessionOf(ex){
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const prev = state.sets.filter(s => s.exercise===ex && s.ts < t0.getTime()).sort((a,b)=>a.ts-b.ts);
+  if (!prev.length) return null;
+  const k = dayKeyOf(prev[prev.length-1].ts);
+  const sets = prev.filter(s => dayKeyOf(s.ts)===k);
+  const best = Math.max(0, ...state.sets.filter(s=>s.exercise===ex && s.weight>0).map(s=>s.weight));
+  return { ts: sets[0].ts, sets, best, days: Math.round((t0.getTime() - new Date(sets[0].ts).setHours(0,0,0,0))/86400000) };
+}
+let prevPinned = null;   // 「ラットプル前回」と聞かれた種目を、しばらく表示し続ける
+function renderPrevBar(){
+  const bar = document.getElementById('prevBar'); if (!bar) return;
+  const pinOk = prevPinned && Date.now() < prevPinned.until;
+  const ex = pinOk ? prevPinned.ex : state.lastExercise;
+  const P = ex ? lastSessionOf(ex) : null;
+  if (!P) {
+    if (pinOk) { bar.style.display='block'; bar.innerHTML = `<div class="pb-h"><b>${esc(ex)}</b><span>前回の記録はまだありません</span></div>`; }
+    else bar.style.display='none';
+    return;
+  }
+  const maxW = Math.max(0, ...P.sets.map(s=>s.weight||0));
+  bar.style.display = 'block';
+  bar.innerHTML = `<div class="pb-h"><span>前回 ${fmtDay(P.ts)}${P.days>0?`・${P.days}日前`:''}</span>${pinOk?`<b>${esc(ex)}</b>`:''}<span class="r">${P.best?`最高 ${P.best}kg`:''}</span></div>`
+    + `<div class="sd-sets">${P.sets.map(s=>`<span class="sd-set${maxW&&s.weight===maxW?' best':''}">${esc(setChip(s))}</span>`).join('')}</div>`;
+}
+function showPrevFor(ex){
+  prevPinned = { ex, until: Date.now() + 45000 };
+  renderPrevBar();
+  const bar = document.getElementById('prevBar');
+  bar.classList.add('flash'); setTimeout(()=>bar.classList.remove('flash'), 1500);
+  setTimeout(renderPrevBar, 45500);
 }
 document.getElementById('nowBar').onclick = () => {
   // ここから種目を切り替えられる。声で言い直せない時の逃げ道。
@@ -1916,51 +1986,101 @@ function renderPR(todaySets) {
   } else { card.style.display='none'; }
 }
 
+// 履歴は「回ごと」と「種目ごと」で振り返る。記録そのもの（state.sets）から組み立てるので、
+// 結果画面を開かなかった日や、あとで直したセットも正しく合計される。
+let histMode = 'sess';
+const histOpen = new Set();
+function workoutDays(){
+  const by = new Map();
+  for (const s of state.sets) {
+    if (!s.exercise && s.reps==null && s.seconds==null) continue;
+    const k = dayKeyOf(s.ts);
+    if (!by.has(k)) by.set(k, { k, sets: [] });
+    by.get(k).sets.push(s);
+  }
+  const names = new Map();
+  for (const ss of state.sessions) if (!names.has(dayKeyOf(ss.ts))) names.set(dayKeyOf(ss.ts), ss.name);
+  const days = [...by.values()].map(d => {
+    d.sets.sort((a,b)=>a.ts-b.ts);
+    d.ts = d.sets[0].ts; d.end = d.sets[d.sets.length-1].ts;
+    d.vol = d.sets.reduce((a,x)=>a+(x.weight||0)*(x.reps||0),0);
+    d.name = names.get(d.k) || null;
+    d.isToday = d.k === dayKeyOf(Date.now());
+    const ex = [];
+    for (const x of d.sets) {
+      const key = x.exercise || '不明';
+      let g = ex.find(e=>e.name===key); if (!g) { g = { name:key, sets:[] }; ex.push(g); }
+      g.sets.push(x);
+    }
+    d.ex = ex; return d;
+  });
+  // 記録が残っていない古い回（結果画面だけ保存されている）も、合計だけは出す
+  for (const ss of state.sessions) {
+    const k = dayKeyOf(ss.ts);
+    if (!by.has(k)) days.push({ k, ts:ss.ts, end:ss.ts, vol:ss.vol||0, name:ss.name, sets:[], ex:[], isToday:false });
+  }
+  return days.sort((a,b)=>b.ts-a.ts);
+}
+function exGroupHTML(name, sets, metaExtra){
+  const vol = sets.reduce((a,x)=>a+(x.weight||0)*(x.reps||0),0);
+  const maxW = Math.max(0, ...sets.map(x=>x.weight||0));
+  return `<div class="sd-ex"><div class="sd-ex-h"><span>${esc(name)}</span><span class="m">${metaExtra||''}${sets.length}セット${vol?' · '+vol.toLocaleString()+'kg':''}</span></div>
+    <div class="sd-sets">${sets.map(x=>`<span class="sd-set${maxW&&x.weight===maxW?' best':''}">${esc(setChip(x))}</span>`).join('')}</div></div>`;
+}
 function renderHistory() {
   const body = document.getElementById('historyBody');
-  const all = [...state.sessions];
-  const today = todaySets();
-  if (today.length > 0) {
-    const vol = today.reduce((a,s)=>a+(s.weight||0)*(s.reps||0),0);
-    all.unshift({ id:'today', ts:state.sessionStart||Date.now(), vol, name: null, isToday:true });
+  const days = workoutDays();
+  if (days.length === 0) { body.innerHTML='<div class="hist-empty">まだセッション履歴なし</div>'; return; }
+  const totalVol = days.reduce((a,d)=>a+d.vol,0);
+  const totalSets = days.reduce((a,d)=>a+d.sets.length,0);
+  const head = `<div class="hist-sum">
+      <div class="hs"><div class="hs-v">${totalVol.toLocaleString()}</div><div class="hs-k">通算 kg</div></div>
+      <div class="hs"><div class="hs-v">${days.length}</div><div class="hs-k">回</div></div>
+      <div class="hs"><div class="hs-v">${totalSets}</div><div class="hs-k">セット</div></div></div>
+    <div class="hist-tabs"><button class="hist-tab${histMode==='sess'?' on':''}" data-m="sess">回ごと</button><button class="hist-tab${histMode==='ex'?' on':''}" data-m="ex">種目ごと</button></div>`;
+  let html = '';
+  if (histMode === 'sess') {
+    const byMonth = {};
+    for (const d of days) { const t=new Date(d.ts), key=`${t.getFullYear()}年${t.getMonth()+1}月`; (byMonth[key]=byMonth[key]||[]).push(d); }
+    html = Object.entries(byMonth).map(([month, list]) => `<div class="hist-month">${month}</div>` + list.map(d => {
+      const t = new Date(d.ts), period = getTimePeriod(d.ts);
+      const name = d.name || `${t.getMonth()+1}/${t.getDate()} ${period}`;
+      const open = histOpen.has('d'+d.k);
+      const hm = x => { const q=new Date(x); return `${q.getHours()}:${String(q.getMinutes()).padStart(2,'0')}`; };
+      const mins = Math.round((d.end-d.ts)/60000);
+      const detail = !open ? '' : `<div class="sess-detail">
+          ${d.sets.length ? `<div class="sd-meta">${hm(d.ts)}–${hm(d.end)}${mins?` · ${mins}分`:''} · ${d.sets.length}セット · ${d.ex.length}種目</div>` + d.ex.map(g=>exGroupHTML(g.name, g.sets)).join('')
+                          : '<div class="sd-meta">この回のセットの記録は残っていません</div>'}
+        </div>`;
+      return `<div class="sess-row${open?' open':''}" data-k="d${d.k}">
+          <div class="sess-date"><div class="sess-day-num">${t.getDate()}</div><div class="sess-day-name">${DAY[t.getDay()]}</div></div>
+          <div class="sess-info"><div class="sess-name">${esc(name)}<span class="sess-period period-${period}">${d.isToday?'進行中':period}</span></div>
+            <div class="sess-vol">${d.vol.toLocaleString()} kg${d.sets.length?` · ${d.sets.length}セット`:''}</div></div>
+          <div class="sess-chev">›</div></div>${detail}`;
+    }).join('')).join('');
+  } else {
+    const byEx = new Map();
+    for (const d of days) for (const g of d.ex) {
+      if (g.name==='不明') continue;
+      if (!byEx.has(g.name)) byEx.set(g.name, []);
+      byEx.get(g.name).push({ d, sets:g.sets });
+    }
+    html = [...byEx.entries()].map(([name, list]) => {
+      const all = list.flatMap(x=>x.sets);
+      const best = Math.max(0, ...all.map(x=>x.weight||0));
+      const open = histOpen.has('e'+name);
+      const detail = !open ? '' : `<div class="sess-detail ex">${list.slice(0,10).map(x=>exGroupHTML(fmtDay(x.d.ts), x.sets)).join('')}</div>`;
+      return `<div class="sess-row${open?' open':''}" data-k="e${esc(name)}">
+          <div class="sess-info"><div class="sess-name">${esc(name)}</div>
+            <div class="sess-vol">${best?`最高 ${best}kg · `:''}${list.length}回 · ${all.length}セット · 最後 ${fmtDay(list[0].d.ts)}</div></div>
+          <div class="sess-chev">›</div></div>${detail}`;
+    }).join('');
   }
-  if (all.length === 0) {
-    body.innerHTML='<div class="hist-empty">まだセッション履歴なし</div>'; return;
-  }
-  const byMonth={};
-  for (const s of all) {
-    const d=new Date(s.ts);
-    const key=`${d.getFullYear()}年${d.getMonth()+1}月`;
-    if(!byMonth[key]) byMonth[key]=[];
-    byMonth[key].push(s);
-  }
-  body.innerHTML = Object.entries(byMonth).map(([month,sessions])=>`
-    <div class="hist-month">${month}</div>
-    ${sessions.map(sess=>{
-      const d=new Date(sess.ts);
-      const period = getTimePeriod(sess.ts);
-      const periodLabel = sess.isToday ? '進行中' : period;
-      const displayName = sess.isToday
-        ? `${d.getMonth()+1}/${d.getDate()} ${period}`
-        : (sess.name || `${d.getMonth()+1}/${d.getDate()} ${period}`);
-      const vol = (sess.vol||0).toLocaleString();
-      const periodClass = `period-${period}`;
-      return `<div class="sess-row">
-        <div class="sess-date">
-          <div class="sess-day-num">${d.getDate()}</div>
-          <div class="sess-day-name">${DAY[d.getDay()]}</div>
-        </div>
-        <div class="sess-info">
-          <div class="sess-name">
-            ${esc(displayName)}
-            <span class="sess-period ${periodClass}">${periodLabel}</span>
-          </div>
-          <div class="sess-vol">${vol} kg</div>
-        </div>
-        <div class="sess-chev">›</div>
-      </div>`;
-    }).join('')}
-  `).join('');
+  body.innerHTML = head + html;
+  body.querySelectorAll('.hist-tab').forEach(b => b.onclick = () => { histMode = b.dataset.m; renderHistory(); });
+  body.querySelectorAll('.sess-row[data-k]').forEach(r => r.onclick = () => {
+    const k = r.dataset.k; histOpen.has(k) ? histOpen.delete(k) : histOpen.add(k); renderHistory();
+  });
 }
 
 // ───── Sheets ─────
@@ -2542,7 +2662,53 @@ function median(arr){ const a=arr.slice().sort((x,y)=>x-y); const m=a.length>>1;
 
 // 過去の重量から見てありえない数字なら、よくある聞き間違い（十八⇔八十 など）を疑う。
 // 履歴が3件未満の種目では何もしない（根拠なく数字を変えない）。
+// 人が持てる現実的な上限（これを超える数字は聞き間違い）。種目名で決まらなければ部位で決める
+const WEIGHT_CAP_EX = { 'デッドリフト':320, 'スクワット':300, 'ベンチプレス':230, 'レッグプレス':500 };
+const WEIGHT_CAP_G  = { chest:200, back:220, shoulder:120, arm:60, leg:350, core:100 };
+function weightCap(ex){
+  if (WEIGHT_CAP_EX[ex]) return WEIGHT_CAP_EX[ex];
+  const mk = muscleOf(ex), g = mk && MUSCLES[mk] ? MUSCLES[mk].g : null;
+  return WEIGHT_CAP_G[g] || 320;
+}
+// 聞き間違えやすい「軽い方」の読み。「にじゅう」は「はちじゅう」「きゅうじゅう」に化けやすく、
+// 「ろくじゅう」の後に「まる」が付いたように 600 になることもある
+function lighterReadings(w){
+  const c = [];
+  if (w >= 100 && Number.isInteger(w/10)) c.push({ v:w/10, why:'桁の聞き間違い' });
+  const tens = Math.floor(w/10), ones = w % 10;
+  if (w < 100 && (tens===8 || tens===9)) c.push({ v:20+ones, why:'にじゅうの聞き間違い' });
+  return c;
+}
+// 2026-11-09 の実機検証：ベンチ最初の20kgが90kg、アームカール20kgが80kg、デッドリフト60kgが600kgと記録された。
+// 筋トレは軽い重量から始めて上げていく。その前提と、人が持てる上限で、聞き間違いを見分ける。
+function warmupFix(ex, w){
+  const L = learnStore();
+  if (L.noFix[ex+':'+w]) return null;
+  const light = lighterReadings(w);
+  if (!light.length) return null;
+  // ① 上限超え：履歴が無くても直す（600kgのデッドリフトは聞き間違いしかありえない）
+  const cap = weightCap(ex);
+  if (w > cap) { const c = light.find(c=>c.v>0 && c.v<=cap); return c ? { w:c.v, why:'持てる重さの上限を超えるため（'+c.why+'）' } : null; }
+  const today = todaySets().filter(s=>s.exercise===ex && s.weight>0);
+  if (!today.length) {
+    // ② その日の1セット目：いつもの1セット目より大幅に重ければ、軽い方の読み
+    const t0 = new Date(); t0.setHours(0,0,0,0);
+    const firsts = new Map();
+    for (const s of state.sets) if (s.exercise===ex && s.weight>0 && s.ts<t0.getTime()) { const k=dayKeyOf(s.ts); if(!firsts.has(k)) firsts.set(k, s.weight); }
+    if (firsts.size < 2) return null;
+    const usual = median([...firsts.values()]);
+    if (w <= Math.max(usual*1.6, usual+20)) return null;
+    const c = light.find(c => c.v>0 && c.v <= usual*1.3+5);
+    return c ? { w:c.v, why:`いつも${usual}kg前後から始めるため（${c.why}）` } : null;
+  }
+  // ③ 2セット目以降：今日の重量から急に跳ねたら、軽い方の読み
+  const maxT = Math.max(...today.map(s=>s.weight)), minT = Math.min(...today.map(s=>s.weight));
+  if (w <= maxT*1.8 || w - maxT < 30) return null;
+  const c = light.find(c => c.v >= minT*0.8 && c.v <= maxT*1.3+5);
+  return c ? { w:c.v, why:`今日の${maxT}kgから急に跳ねたため（${c.why}）` } : null;
+}
 function plausibleWeight(ex, w){
+  if (w>0) { const f = warmupFix(ex, w); if (f) return { w:f.w, fixed:true, why:f.why, from:w }; }
   const ws = ((personalStats().weights[ex])||[]).slice(-30);
   if (ws.length < 3 || !(w>0)) return { w, fixed:false };
   const L = learnStore();
@@ -2641,6 +2807,14 @@ function localParse(raw) {
   const setM = tm.match(/(\d+)\s*セット/);
   if (setM) setCount = parseInt(setM[1], 10);
 
+  // 「インクライン40×10回」のように、重量の単位だけ落ちた場合（×・かける・空白の前の数字が重量）
+  if (weight === null && reps !== null) {
+    const xm = t.match(/(\d+(?:\.\d+)?)\s*(?:×|x|X|\*|＊|かける|掛ける|、|,|\s)\s*(\d+)\s*(?:回|かい|レップ|reps?|発)/);
+    if (xm && parseInt(xm[2],10) === reps) {
+      const v = parseFloat(xm[1]);
+      if (v >= 1 && v <= 500 && !(exDef && (exDef.bw || exDef.time))) weight = v;
+    }
+  }
   // 「80キロ10」のように後半の単位が落ちた場合
   if (weight !== null && reps === null && seconds === null) {
     const tail = tm.slice(tm.indexOf(wM[0]) + wM[0].length);
@@ -2922,8 +3096,14 @@ function playSuccessTone() {          // 毎セット：D→A（完全5度の上
     sndNote(ctx, bus, SND_BASE*1.5,   t+0.09,   0.30, 1.0, 12);
   } catch(e) {}
 }
-function playFinishTone() {           // 終了：同じ2音→主音のオクターブへ着地（約1秒）
+function playFinishTone(live) {       // 終了：同じ2音→主音のオクターブへ着地（約1秒）
   try {
+    if (live && live.state === 'running') {   // 録音中の音声エンジンで鳴らす（声で終了した時はタップが無く、新しく作ると鳴らない）
+      const t = live.currentTime + 0.02, bus = sndBus(live, 0.45);
+      sndNote(live, bus, SND_BASE, t, 0.35, 0.8, 11); sndNote(live, bus, SND_BASE*1.5, t+0.09, 0.30, 0.9, 11);
+      sndNote(live, bus, SND_BASE*2, t+0.30, 0.90, 1.0, 3.2); sndNote(live, bus, SND_BASE*2.5, t+0.30, 0.60, 0.35, 4);
+      return true;
+    }
     const ctx = new (window.AudioContext||window.webkitAudioContext)();
     const go = () => {
       const t = ctx.currentTime + 0.02, bus = sndBus(ctx, 0.45);
@@ -3635,15 +3815,61 @@ function isPromptEcho(text){
     const k = foldKana(strip(term));
     if (k.length >= 3 && f.includes(k)) hit++;
   }
-  return hit >= 3;
+  // 語彙ヒントは読点で区切った並び。読点で終わる種目名は、ヒントの途中で切れた復唱
+  if (hit >= 1 && /[、,]\s*$/.test(t)) return true;
+  return hit >= 3 || (hit >= 2 && /[、,]/.test(t));
 }
+// 復唱が続く＝騒がしくて、声の無い区間でも送信されている状態。この間は種目名だけでは切り替えない
+const echoTimes = [];
+function echoNoisy(){ const now=Date.now(); while(echoTimes.length && now-echoTimes[0]>180000) echoTimes.shift(); return echoTimes.length >= 3; }
+// 「終了です」「終わります」「筋トレ終了」
+function isFinishIntent(text){
+  const t = strip(normalizeNumbers(String(text||'')));
+  if (!t || t.length > 16 || /\d/.test(t) || /セット/.test(t)) return false;
+  return /^(今日は|きょうは|筋トレ|トレーニング|これで)?(を|は)?(終了|しゅうりょう|終わり|おわり|おしまい)(です|します|しました|にします|にしよう|でーす)$/.test(t)
+      || /^(今日は|きょうは|これで)?(終わります|おわります|終わりました|おわりました)$/.test(t)
+      || /^(筋トレ|トレーニング)(終了|終わり|おわり)$/.test(t);
+}
+function isCancelFinish(text){ return /^(続け|つづけ|まだ|キャンセル|やめ|待って|まって|ストップ)/.test(strip(String(text||''))); }
+// 「ラットプル前回」「前回どれくらいだっけ」：記録はせず、前回の記録を見せる（「前回と同じ」は記録の言い方なので除く）
+function isLookup(text){
+  const t = strip(normalizeNumbers(String(text||'')));
+  return t.length <= 26 && !/\d/.test(t) && !/同じ|おなじ/.test(t) && /(前回|ぜんかい|この前|このまえ|この間|前の記録|前は|前どれ|前何|前なん)/.test(t);
+}
+let finishTimer = null, finishTick = null, finishingUntil = 0;
+function requestFinish(){
+  if (!todaySets().length) { setTranscript('今日の記録がまだありません', false); return; }
+  clearTimeout(finishTimer); clearInterval(finishTick);
+  const box = document.getElementById('finishCount'), txt = document.getElementById('finishCountTxt');
+  let n = 4; txt.textContent = `${n}秒後に筋トレを終了します`; box.style.display = 'flex';
+  finishTick = setInterval(()=>{ n--; if(n>0) txt.textContent = `${n}秒後に筋トレを終了します`; }, 1000);
+  finishTimer = setTimeout(()=>{ cancelFinish(true); finishWorkout(); }, 4000);
+  if (navigator.vibrate) navigator.vibrate([20,60,20]);
+}
+function cancelFinish(silent){
+  if (!finishTimer) return false;
+  clearTimeout(finishTimer); clearInterval(finishTick); finishTimer = null;
+  document.getElementById('finishCount').style.display = 'none';
+  if (!silent) setTranscript('続けます', true);
+  return true;
+}
+document.getElementById('finishCancel').onclick = () => cancelFinish();
 
 async function processTranscript(text, meta){
   meta = meta || {};
   logEvent('認識→「'+text+'」');
+  if (Date.now() < finishingUntil) { logEvent('終了処理中のため破棄'); return; }
   if (isPromptEcho(text)) {
     logEvent('語彙ヒントの復唱（声なし）のため破棄');
-    vsBump('echo'); vsUtt(text, '復唱を破棄');
+    vsBump('echo'); vsUtt(text, '復唱を破棄'); echoTimes.push(Date.now());
+    return;
+  }
+  if (finishTimer && isCancelFinish(text)) { cancelFinish(); vsUtt(text, '終了を取り消し'); return; }
+  if (isFinishIntent(text)) { vsUtt(text, '声で終了'); requestFinish(); return; }
+  if (isLookup(text)) {
+    const ex = (matchExercise(strip(normalizeNumbers(text)), speechContext()) || {}).n || state.lastExercise;
+    if (ex) { showPrevFor(ex); setTranscript('前回の'+ex, true); vsUtt(text, '前回を表示'); }
+    else { setTranscript('どの種目の前回か聞き取れませんでした', false); vsUtt(text, '前回（種目不明）'); }
     return;
   }
 
@@ -3732,6 +3958,14 @@ async function processTranscript(text, meta){
       vsUtt(text, '声が短く切り替えず', Math.round(meta.voicedMs)+'ms'); vsBump('switchIgnored');
       return;
     }
+    // 騒がしい所では、声の無い区間でも認識エンジンが語彙ヒントの一語（腕立て伏せ 等）を返す。
+    // 2026-11-09 のジムでは39分で312回、そのうち8回が種目を勝手に変えた（声の長さでは見分けられなかった）。
+    // 復唱が続いている間は、種目名だけの発話では切り替えない（種目名＋数字なら記録と一緒に切り替わる）。
+    if(echoNoisy()){
+      logEvent('騒がしく復唱が続いているため、種目名だけでは切り替えない: '+parsed.exercise);
+      vsUtt(text, '騒がしいため切り替えず'); vsBump('switchIgnored');
+      return;
+    }
     vsPush('switches', { t:Date.now(), from:state.lastExercise||'', to:parsed.exercise, x:text.slice(0,30), v:meta.voicedMs!=null?Math.round(meta.voicedMs):null }, 30);
     vsUtt(text, '種目を切り替え');
     state.lastExercise=parsed.exercise; saveState();
@@ -3742,7 +3976,14 @@ async function processTranscript(text, meta){
   }
 
   // 2セット目以降は種目名を言わないことが多い。直前の種目を引き継ぐ
+  const saidEx = !!parsed.exercise;
   if(!parsed.exercise&&state.lastExercise) parsed.exercise=state.lastExercise;
+  // 重さを言ったのに、引き継いだ種目が自重（腕立て伏せ等）なら、引き継ぎの方が間違い。
+  // 直前にやっていた重量種目に戻す（勝手な切り替えの被害を記録に出さない最後の砦）
+  if(!saidEx && parsed.weight!=null && parsed.exercise && EX_BY_NAME[parsed.exercise] && EX_BY_NAME[parsed.exercise].bw){
+    const back = todaySets().slice().reverse().find(x=>x.exercise && !(EX_BY_NAME[x.exercise]||{}).bw && x.exercise!==parsed.exercise);
+    if(back){ logEvent(`自重の${parsed.exercise}に重量 → 直前の${back.exercise}として記録`); vsUtt(text, '自重種目に重量→直前の種目に戻す', parsed.exercise+'→'+back.exercise); parsed.exercise = back.exercise; }
+  }
   if(parsed.exercise) state.lastExercise=parsed.exercise;
 
   const def = parsed.exercise ? EX_BY_NAME[parsed.exercise] : null;
@@ -4528,14 +4769,20 @@ function closeFinish(){
 function finishWorkout(){
   const today = todaySets();
   if (!today.length) { toast('今日の記録がありません','bad'); return; }
-  stopCapture();
+  cancelFinish(true);
+  const live = (recState==='live' && audioCtx && audioCtx.state==='running') ? audioCtx : null;
+  if (live) {
+    // 終了音を鳴らし切ってから録音を止める。その間に届いた認識結果は記録しない
+    finishingUntil = Date.now() + 4000; playFinishTone(live);
+    setTimeout(()=>{ if(recState!=='idle') stopCapture(); }, 1200);
+  } else stopCapture();
   const R = buildReport();                    // 過去のセッションとの比較は、今日を足す前に計算する
   const vol = today.reduce((a,x)=>a+(x.weight||0)*(x.reps||0),0);
   const sessName = makeSessionName(state.sessionStart||Date.now());
   state.sessions.unshift({ id:'s'+Date.now(), ts:state.sessionStart||Date.now(), vol, name:sessName });
   state.sessionStart = null;
   saveState(); track('session_end');
-  render(); showFinish(R); playFinishTone();
+  render(); showFinish(R); if(!live) playFinishTone();
 }
 document.getElementById('finishBtn').onclick = finishWorkout;
 document.getElementById('endBtn').onclick = finishWorkout;

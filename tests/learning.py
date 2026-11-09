@@ -147,8 +147,9 @@ with sync_playwright() as p:
     check('診断ログに残す', 'マイクが止められた' in pg.evaluate("recLog.join('\\n')"))
     pg.evaluate("mediaStream.getAudioTracks()[0].dispatchEvent(new Event('unmute'))"); pg.wait_for_timeout(200)
     check('戻ったら案内を消す', not pg.is_visible('#micBlocked'))
-    pg.evaluate("for(let i=0;i<40;i++){ micSilenceWatch(0); } silentSince=Date.now()-3000; micSilenceWatch(0)")
-    check('完全な無音が続いたら止められたと判断', pg.is_visible('#micBlocked'))
+    # 偽マイクの実音声が同時に micSilenceWatch を呼ぶので、判定は同じ JS の手番の中で確かめる（時間で揺れない）
+    blk = pg.evaluate("(()=>{ for(let i=0;i<40;i++){ micSilenceWatch(0); } silentSince=Date.now()-3000; micSilenceWatch(0); return micBlocked && document.getElementById('micBlocked').style.display!=='none'; })()")
+    check('完全な無音が続いたら止められたと判断', blk)
     pg.evaluate("micSilenceWatch(0.02)")
     check('音が戻れば解除', not pg.is_visible('#micBlocked'))
     pg.click('#micBtn'); pg.wait_for_timeout(500)
