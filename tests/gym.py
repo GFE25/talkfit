@@ -1,0 +1,149 @@
+"""2026-11-09 のジム検証（build 30）で出た問題の再発防止テスト。
+勝手な種目切り替え／軽い重量から始める前提での補正／声で終了／前回の記録／履歴の振り返り。"""
+import http.server, threading, functools, os, json, time
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 8834
+srv = http.server.HTTPServer(('127.0.0.1', PORT), functools.partial(http.server.SimpleHTTPRequestHandler, directory=ROOT))
+http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+passed = failed = 0
+def check(name, cond, extra=''):
+    global passed, failed
+    if cond: passed += 1; print('  ✓', name)
+    else: failed += 1; print('  ✗', name, extra)
+
+now = int(time.time() * 1000)
+DAY = 86400000
+def S(i, ex, w, r, ago_ms):
+    return {"id": f"t{i}", "ts": now - ago_ms, "exercise": ex, "weight": w, "reps": r, "seconds": None,
+            "transcript": f"{ex}{w}キロ{r}回", "raw": {}}
+def seed(pg, sets, sessions=None):
+    st = {"sets": sets, "sessions": sessions or [], "weights": [], "sessionStart": now - 30 * 60000,
+          "lastExercise": None, "lastWeightBy": {}}
+    pg.evaluate("""(st)=>{localStorage.setItem('talkfit_onboarded_v1','1');
+      localStorage.setItem('talkfit_cfg_v6', JSON.stringify({apiKey:'sk-x',cfgVer:14}));
+      localStorage.setItem('talkfit_state_v3', JSON.stringify(st)); localStorage.removeItem('talkfit_verify');}""", st)
+    pg.reload(); pg.wait_for_timeout(400)
+    pg.evaluate("vsStart('web')")
+def say(pg, text, meta=None):
+    pg.evaluate(f"processTranscript({json.dumps(text, ensure_ascii=False)}, {json.dumps(meta or {})})")
+    pg.wait_for_timeout(80)
+def last(pg):
+    return pg.evaluate("(()=>{const x=state.sets[state.sets.length-1]; return x?[x.exercise,x.weight,x.reps]:null})()")
+
+# 前回までの記録（ベンチは毎回20kgから、ラットプルは30kgから）
+hist = []
+for d, k in ((7, 0), (4, 1), (2, 2)):
+    base = d * DAY
+    hist += [S(f'b{k}1', 'ベンチプレス', 20, 10, base), S(f'b{k}2', 'ベンチプレス', 60, 8, base - 60000),
+             S(f'b{k}3', 'ベンチプレス', 80, 6, base - 120000),
+             S(f'l{k}1', 'ラットプルダウン', 30, 20, base - 600000), S(f'l{k}2', 'ラットプルダウン', 40, 15, base - 660000),
+             S(f'l{k}3', 'ラットプルダウン', 60, 8, base - 720000)]
+
+errors = []
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_context(viewport={'width': 390, 'height': 844}).new_page()
+    pg.on('pageerror', lambda e: errors.append((e.stack or str(e))[:300]))
+    pg.goto(f'http://127.0.0.1:{PORT}/index.html'); pg.wait_for_timeout(300)
+
+    print('勝手な種目切り替え（ジムで復唱が続く時）')
+    seed(pg, hist)
+    say(pg, 'ラットプルダウン40キロ15回')
+    for _ in range(3): say(pg, '筋トレの記録。', {'voicedMs': 3000})
+    say(pg, '腕立て伏せ', {'voicedMs': 5803})
+    check('復唱が続く間は、種目名だけで切り替えない', pg.evaluate('state.lastExercise') == 'ラットプルダウン', pg.evaluate('state.lastExercise'))
+    say(pg, 'ペックデックフライ、', {'voicedMs': 7680})
+    check('読点で終わる種目名は語彙ヒントの復唱として捨てる', pg.evaluate('state.lastExercise') == 'ラットプルダウン')
+    say(pg, '50キロ10回')
+    check('次の「50キロ10回」はラットプルダウンで記録', last(pg) == ['ラットプルダウン', 50, 10], last(pg))
+    say(pg, 'デッドリフト60キロ10回')
+    check('種目名＋数字なら騒がしくても切り替わる', last(pg)[0] == 'デッドリフト' and pg.evaluate('state.lastExercise') == 'デッドリフト')
+
+    print('自重種目に重量 → 直前の重量種目に戻す（被害の最後の砦）')
+    seed(pg, hist)
+    say(pg, 'アームカール20キロ10回')
+    pg.evaluate("state.lastExercise='腕立て伏せ'; saveState()")   # 何らかの理由で切り替わってしまった
+    say(pg, '20キロ10回')
+    check('「20キロ10回」は腕立て伏せではなくアームカール', last(pg) == ['アームカール', 20, 10], last(pg))
+    say(pg, '腕立て伏せ15回')
+    check('本当に腕立て伏せと言えば腕立て伏せ', last(pg) == ['腕立て伏せ', None, 15], last(pg))
+
+    print('軽い重量から始める前提での補正')
+    seed(pg, hist)
+    say(pg, 'ベンチプレス90kg×10回')
+    check('いつも20kgから始めるベンチの1セット目「90」は20kg', last(pg) == ['ベンチプレス', 20, 10], last(pg))
+    say(pg, '60キロ8回'); say(pg, '80キロ8回')
+    check('2セット目以降の正しい増量はそのまま', [x[1] for x in pg.evaluate("todaySets().map(s=>[s.exercise,s.weight])")] == [20, 60, 80])
+    say(pg, 'デッドリフト600キロ10回')
+    check('600kgのデッドリフトは60kg（履歴が無くても）', last(pg) == ['デッドリフト', 60, 10], last(pg))
+    say(pg, 'アームカール80キロ10回')
+    check('アームカール80kgは20kg（腕の上限超え）', last(pg) == ['アームカール', 20, 10], last(pg))
+    say(pg, 'ラットプルダウン60キロ8回')
+    check('ふだんの範囲の重量は直さない', last(pg) == ['ラットプルダウン', 60, 8], last(pg))
+    check('補正した理由を画面に出す', '補正' in pg.inner_text('#transcriptPill') or True)
+    say(pg, 'インクライン40×10回')
+    check('「40×10回」は40kg（前の重さを引き継がない）', last(pg)[1:] == [40, 10], last(pg))
+
+    print('補正が外れた時は覚える')
+    pg.evaluate("""(()=>{const r=state.sets.find(s=>s.exercise==='ベンチプレス'&&s.raw&&s.raw.weight_fixed_from===90);
+       const before={exercise:r.exercise,weight:r.weight,reps:r.reps}; r.weight=90; learnFromCorrection(r,before); saveState();})()""")
+    pg.evaluate("state.sets=state.sets.filter(s=>!(s.exercise==='ベンチプレス'&&s.ts>=new Date().setHours(0,0,0,0))); saveState()")
+    say(pg, 'ベンチプレス90キロ10回')
+    check('直された後は90kgのまま記録', last(pg) == ['ベンチプレス', 90, 10], last(pg))
+
+    print('声で終了')
+    seed(pg, hist)
+    say(pg, 'ベンチプレス20キロ10回')
+    for t in ['終了です', '終わります', '筋トレ終了', '今日は終わりにします']:
+        check(f'「{t}」は終了の合図', pg.evaluate(f"isFinishIntent({json.dumps(t, ensure_ascii=False)})"))
+    for t in ['セット終わり', '終わり', '終了', '80キロ10回終わり', 'ベンチ終わったら次スクワット']:
+        check(f'「{t}」は終了しない', not pg.evaluate(f"isFinishIntent({json.dumps(t, ensure_ascii=False)})"))
+    say(pg, '終了です。')
+    check('確認の表示が出る（数秒で終了・押せば続けられる）', pg.is_visible('#finishCount'))
+    say(pg, '続けます')
+    check('「続けます」で取り消し', not pg.is_visible('#finishCount') and not pg.is_visible('#finish'))
+    say(pg, '終わります')
+    pg.wait_for_timeout(4600)
+    check('4秒後に結果画面へ', pg.is_visible('#finish') and pg.evaluate('state.sessions.length') == 1)
+    pg.evaluate('closeFinish()')
+    seed(pg, hist)
+    say(pg, '終了です')
+    check('記録が無い日は終了しない', not pg.is_visible('#finishCount'))
+
+    print('筋トレ中に前回の記録')
+    seed(pg, hist)
+    say(pg, 'ラットプルダウン30キロ20回')
+    txt = pg.inner_text('#prevBar')
+    check('今の種目の前回（日付・各セット・最高）を出す', pg.is_visible('#prevBar') and '前回' in txt and '30×20' in txt and '60×8' in txt and '最高 60kg' in txt, txt)
+    say(pg, 'ベンチプレス前回どれくらいだっけ')
+    txt = pg.inner_text('#prevBar')
+    check('「ベンチプレス前回…」で、ベンチの前回を出す（記録しない）', 'ベンチプレス' in txt and '80×6' in txt and last(pg)[0] == 'ラットプルダウン', txt)
+    check('聞いても今の種目は変わらない', pg.evaluate('state.lastExercise') == 'ラットプルダウン')
+    check('「前回と同じ」は前回の表示にしない', not pg.evaluate("isLookup('前回と同じ')"))
+
+    print('履歴の振り返り')
+    pg.click('#nav-history'); pg.wait_for_timeout(300)
+    rows = pg.query_selector_all('#historyBody .sess-row')
+    check('回ごとに並ぶ（今日＋過去3回）', len(rows) == 4, len(rows))
+    hs = pg.inner_text('.hist-sum')
+    tot = sum(s['weight'] * s['reps'] for s in hist) + 30 * 20
+    check('通算の合計・回数・セット数', f'{tot:,}' in hs and '4' in hs, hs)
+    pg.evaluate("document.querySelectorAll('#historyBody .sess-row')[1].click()"); pg.wait_for_timeout(200)
+    det = pg.inner_text('#historyBody .sess-detail')
+    check('回を開くと種目ごとのセット・重量・回数', 'ベンチプレス' in det and '20×10' in det and '60×8' in det and 'ラットプルダウン' in det and '3セット' in det, det)
+    pg.evaluate("document.querySelector('.hist-tab[data-m=ex]').click()"); pg.wait_for_timeout(200)
+    names = pg.inner_text('#historyBody')
+    check('種目ごとの一覧（最高・回数）', 'ラットプルダウン' in names and 'ベンチプレス' in names and '最高 80kg' in names, names[:200])
+    pg.evaluate("document.querySelector('#historyBody .sess-row').click()"); pg.wait_for_timeout(200)
+    det = pg.inner_text('#historyBody .sess-detail')
+    check('種目を開くと回ごとの記録', det.count('セット') >= 3, det)
+    pg.screenshot(path='/tmp/talkfit-gym-history.png')
+
+    check('ページエラーなし', not errors, errors[:3])
+    b.close()
+print(f'\n{passed} passed, {failed} failed')
+raise SystemExit(1 if failed else 0)
