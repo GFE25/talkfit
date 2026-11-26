@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=31"></script>
+<script src="config.js?v=32"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1185,7 +1185,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
 <script>
 // ───── Constants ─────
-const BUILD = 31; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 32; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2404,6 +2404,8 @@ function applyAlias(name) {
 // 全角数字・漢数字を半角に正規化
 function normalizeNumbers(t) {
   let s = t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  // 「はっかい（8回）」は「発火」「8階」に化ける（2026-11-24「150キロ発火」）。重さの後なら回数として読む
+  s = s.replace(/((?:\d|キロ|きろ|kg|KG|㎏)\s*)(?:発火|はっかい|ハッカイ|8階|八階)/g, '$18回');
   const kanji = {'〇':0,'零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
   // 「六十五」「十二」「二十」などの漢数字を数値化
   s = s.replace(/[〇零一二三四五六七八九十百]+/g, m => {
@@ -2684,8 +2686,7 @@ function lighterReadings(w){
 function warmupFix(ex, w){
   const L = learnStore();
   if (L.noFix[ex+':'+w]) return null;
-  const light = lighterReadings(w);
-  if (!light.length) return null;
+  const light = lighterReadings(w);   // 空でも続ける（④の「重い方の読み」は軽い方の候補を使わない）
   // ① 上限超え：履歴が無くても直す（600kgのデッドリフトは聞き間違いしかありえない）
   const cap = weightCap(ex);
   if (w > cap) { const c = light.find(c=>c.v>0 && c.v<=cap); return c ? { w:c.v, why:'持てる重さの上限を超えるため（'+c.why+'）' } : null; }
@@ -2703,6 +2704,12 @@ function warmupFix(ex, w){
   }
   // ③ 2セット目以降：今日の重量から急に跳ねたら、軽い方の読み
   const maxT = Math.max(...today.map(s=>s.weight)), minT = Math.min(...today.map(s=>s.weight));
+  // ④ 逆向き：重いセットを続けている途中の「20台」は、80台・90台の聞き間違い（2026-11-24 スクワット90kgが20kgに）
+  const lastW = today[today.length-1].weight;
+  if (w >= 20 && w < 30 && minT >= 50 && lastW >= 60) {
+    const ones = w % 10, c = [80+ones, 90+ones].sort((a,b)=>Math.abs(a-lastW)-Math.abs(b-lastW))[0];
+    if (Math.abs(c - lastW) <= 20 && c <= cap) return { w:c, why:`今日は${lastW}kg前後のため（にじゅうの聞き間違い）` };
+  }
   if (w <= maxT*1.8 || w - maxT < 30) return null;
   const c = light.find(c => c.v >= minT*0.8 && c.v <= maxT*1.3+5);
   return c ? { w:c.v, why:`今日の${maxT}kgから急に跳ねたため（${c.why}）` } : null;
@@ -2994,7 +3001,7 @@ let pttActive=false;   // 「タップして話す」で録音中か
 // ブラウザが直接ストリームを掴むため、AudioContextの状態に左右されない。
 let mediaRec=null, recChunks=[], pttMaxTimer=null, pttStartAt=0, pttTickTimer=null;
 // ハンズフリー（常時録音）用
-let autoOn=false, chunkStartAt=0, chunkPeakOver=0, chunkQuietAt=0, chunkGuardTimer=null, chunkVoicedMs=0;
+let autoOn=false, chunkStartAt=0, chunkPeakOver=0, chunkQuietAt=0, chunkGuardTimer=null, chunkVoicedMs=0, chunkLastVoiceAt=0;
 let lastAddSig='', lastAddAt=0;   // 隣り合う区間に同じ発話が入った時の重複よけ
 
 // ── 診断ログ ──
@@ -3244,6 +3251,10 @@ function vsText(limit){
     for(const [k, mk, txt] of vsVerdicts(s, m)) out.push(`${mk} ${k}：${txt}`);
     if(s.echo) out.push(`語彙ヒントの復唱を破棄：${s.echo}件（声が無い区間の誤認識）`);
     if(s.switchIgnored) out.push(`声が短い種目名だけの発話を無視：${s.switchIgnored}件（切り替えず）`);
+    if((s.latParts||[]).length){
+      const med = k => { const a=s.latParts.map(x=>x[k]).sort((a,b)=>a-b); return (a[Math.floor(a.length/2)]/1000).toFixed(1); };
+      out.push(`速さの内訳（ふだん）：話し終わりの判定${med(0)}秒・録音確定${med(1)}秒・認識${med(2)}秒・解析${med(3)}秒`);
+    }
     out.push(`内訳：声で記録${m.rec}・あとで修正${m.edited}・削除${m.deleted}・手で追加${s.manual||0}・記録できず${m.unparsed}・重複スキップ${s.dup||0}・エラー${s.errors||0}`);
     if(m.n.queued || s.late) out.push(`通信：端末に保存${m.n.queued||0}件・あとで記録${s.late||0}件${s.native&&s.native.retryWaiting?`・送信待ち${s.native.retryWaiting}件`:''}`);
     if(i>0) return;                                 // 中身は直近のセッションだけ
@@ -3543,12 +3554,16 @@ async function startCapture(){
         // 基準を超えていた長さ。声は続くが、物音や拍子は一瞬で終わる
         if(over >= cfg.volThr) chunkVoicedMs += (ch.length / ((audioCtx&&audioCtx.sampleRate)||44100)) * 1000;
         const elapsed = (Date.now()-chunkStartAt)/1000;
-        const quiet = over < cfg.volThr*0.5;
-        if(quiet){ if(!chunkQuietAt) chunkQuietAt = Date.now(); }
-        else chunkQuietAt = 0;
+        // 話し終わりの判定：以前は「騒音レベル近くまで静かになったら」だったが、ジムでは
+        // BGMや金属音で静かになりきらず、話し終わってからも判定が出ないまま待たされていた
+        // （2026-11-24：ふだん2.0秒・体感はさらに遅い）。今は「声の大きさの音が途切れたら」数え始める。
+        // 声の大きさは、この区間で一番大きかった声に対する割合でも見る（大声の後の騒音を声と取り違えない）。
+        const voiceGate = Math.max(cfg.volThr*0.7, chunkPeakOver*0.35);
+        if(over >= voiceGate) chunkLastVoiceAt = Date.now();
         const heard = chunkPeakOver >= cfg.volThr;   // この区間に声量の山があったか
+        chunkQuietAt = heard && chunkLastVoiceAt ? chunkLastVoiceAt : 0;   // 話し終わった時刻（速さの計測もここから）
         if(elapsed >= CHUNK_MAX_SEC) cutChunk('上限');
-        // 話し終わって静かになったら、区間の上限を待たずに送る。
+        // 話し終わったら、区間の上限を待たずに送る。
         // 「言ったのに数秒間なにも起きない」の正体はここの待ち時間だった。
         else if(heard && chunkQuietAt && Date.now()-chunkQuietAt >= paceTail() && elapsed >= 1.0){
           cutChunk('発話終了');
@@ -3828,7 +3843,8 @@ function isFinishIntent(text){
   if (!t || t.length > 16 || /\d/.test(t) || /セット/.test(t)) return false;
   return /^(今日は|きょうは|筋トレ|トレーニング|これで)?(を|は)?(終了|しゅうりょう|終わり|おわり|おしまい)(です|します|しました|にします|にしよう|でーす)$/.test(t)
       || /^(今日は|きょうは|これで)?(終わります|おわります|終わりました|おわりました)$/.test(t)
-      || /^(筋トレ|トレーニング)(終了|終わり|おわり)$/.test(t);
+      || /^(筋トレ|トレーニング)(終了|終わり|おわり)$/.test(t)
+      || /^以上(で|を|に)?(終了|しゅうりょう|終わり|おわり|終わります|おわります|終わりました)?(です|します|にします|でした)?$/.test(t) && t !== '以上';
 }
 function isCancelFinish(text){ return /^(続け|つづけ|まだ|キャンセル|やめ|待って|まって|ストップ)/.test(strip(String(text||''))); }
 // 「ラットプル前回」「前回どれくらいだっけ」：記録はせず、前回の記録を見せる（「前回と同じ」は記録の言い方なので除く）
@@ -4045,11 +4061,12 @@ async function processTranscript(text, meta){
     if(!merged) paceUpdate(false);          // 割れずに一度で記録できた＝待ち時間は足りている
     setTranscript(`${row.exercise||'?'} · ${fmtSet(row)}${n>1?' ×'+n+'セット':''}`
       + (parsed.weight_fixed_from!=null ? `（${parsed.weight_fixed_from}→${parsed.weight}kgに補正）` : ''), true);
+    // 音を最優先で鳴らす。画面の描き直し（履歴が増えるほど重い）を待たせない
+    playSuccessTone();
+    if(navigator.vibrate) navigator.vibrate(30);
     logLatency(meta);
     try { render(); }
     catch(e){ logEvent('描画エラー: '+e.message); toast('画面の更新に失敗（記録は保存済み）','bad'); }
-    playSuccessTone();
-    if(navigator.vibrate) navigator.vibrate(30);
   } else if(parsed.note){
     setTranscript('NOTE: '+parsed.note,false);
   }
@@ -4066,6 +4083,7 @@ function logLatency(meta){
     const k='talkfit_latency', a=JSON.parse(localStorage.getItem(k)||'[]');
     a.push(Math.round(total)); while(a.length>50) a.shift();
     vsPush('lat', Math.round(total), 400);
+    vsPush('latParts', [meta.cutAt-meta.speechEndAt, (meta.blobAt||meta.cutAt)-meta.cutAt, meta.apiDoneAt-meta.sendAt, now-meta.apiDoneAt].map(x=>Math.max(0,Math.round(x))), 400);
     localStorage.setItem(k, JSON.stringify(a));
   } catch(_) {}
 }
@@ -4239,7 +4257,7 @@ function startChunk(){
     chunkStartAt = Date.now();
     chunkPeakOver = 0;
     chunkVoicedMs = 0;
-    chunkQuietAt = 0;
+    chunkQuietAt = 0; chunkLastVoiceAt = 0;
     // AudioContext が無い／止まっている端末では onaudioprocess が来ないので、
     // 音量で切れない。タイマー側にも必ず退路を用意する。
     clearTimeout(chunkGuardTimer);
