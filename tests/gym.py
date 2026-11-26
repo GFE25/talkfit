@@ -114,6 +114,22 @@ with sync_playwright() as p:
     say(pg, '終了です')
     check('記録が無い日は終了しない', not pg.is_visible('#finishCount'))
 
+    print('11/24 のジム検証から')
+    seed(pg, hist)
+    say(pg, 'スクワット60キロ10回'); say(pg, '90キロ8回'); say(pg, '20キロ8回')
+    check('重いセットの途中の「20キロ」は90kg', last(pg) == ['スクワット', 90, 8], last(pg))
+    say(pg, 'ベンチプレス60キロ8回'); say(pg, '100キロ2回'); say(pg, '60キロ8回'); say(pg, '60キロ5回')
+    check('ベンチを下げていく正しい記録は直さない', [x[1] for x in pg.evaluate("todaySets().filter(s=>s.exercise==='ベンチプレス').map(s=>[0,s.weight])")] == [60, 100, 60, 60])
+    say(pg, 'アームカール20キロ10回')
+    check('最初の20kgはそのまま', last(pg) == ['アームカール', 20, 10], last(pg))
+    say(pg, '150キロ発火')
+    check('「発火」は8回', last(pg)[2] == 8, last(pg))
+    for t in ['以上終了', '以上です', '以上で終わります']:
+        check(f'「{t}」は終了の合図', pg.evaluate(f"isFinishIntent({json.dumps(t, ensure_ascii=False)})"))
+    check('「以上」だけでは終了しない', not pg.evaluate("isFinishIntent('以上')"))
+    pg.evaluate("vsPush('latParts',[650,80,900,20]); vsPush('lat',1650)")
+    check('レポートに速さの内訳が出る', '速さの内訳' in pg.evaluate('vsText()'))
+
     print('筋トレ中に前回の記録')
     seed(pg, hist)
     say(pg, 'ラットプルダウン30キロ20回')
