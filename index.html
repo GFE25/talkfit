@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=32"></script>
+<script src="config.js?v=33"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1185,7 +1185,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
 <script>
 // ───── Constants ─────
-const BUILD = 32; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 33; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2532,7 +2532,8 @@ function matchExercise(tm, ctx) {
     const inCtx = ctx.recent.has(e.def.n);
     const habit = Math.min(0.2, 0.04 * Math.log2(1 + (personalStats().count[e.def.n]||0)));   // ふだんやっている種目ほど有利
     // 許容するズレ幅を広げるのは今日やっている種目だけ（広げすぎると別の種目に誤爆する）
-    const allow = Math.floor(e.fold.length / 4) + (inCtx ? 1 : 0);
+    // ただし4〜5文字の短い名前は広げない（「70キロくらい」の「くらい」がプランクに当たった）
+    const allow = Math.floor(e.fold.length / 4) + (inCtx && e.fold.length >= 6 ? 1 : 0);
     if (d > allow) continue;
     // 同じズレ幅なら長い語を、さらに今日やっている・ふだんやっている種目を優先する
     const score = d / e.fold.length - (inCtx ? 0.12 : 0) - habit;
@@ -2774,6 +2775,9 @@ const RE_UNDO = /(取り消|取消|今の.{0,2}消|さっきの.{0,2}消|1つ前
 // 筋トレ以外の数え方（数字の直後に付くもの）
 const OTHER_COUNTER = /\d\s*(?:時|月|日|年|度|円|番|人|個|歳|才|号|階|点|%|％|週|ヶ月|か月|カ月|歩|センチ|cm|メートル|ページ|位|枚)/;
 // ローカル解析：ジムでの実発話パターンをAPIなしで即処理
+const RE_SET_ORD = /(?:\d+|ラスト|最後の?)\s*セット\s*(?:目|め)/g;
+const RE_REPEAT_WORDS = /さっき|前|まえ|今|いま|と|の|同じ|おなじ|で|です|重さ|重量|やつ|もの|もう|ワン|1|一|セット|回|お願い|します|やりました|でした|もっかい|もう一回|一回/g;
+const RE_REPEAT = /^.{0,12}?(?:(?:さっき|前|まえ|今|いま|前回)(?:と|の)?(?:同じ|おなじ)|^(?:同じ|おなじ)(?:で|です|重さで|やつ)?|もう(?:1|ワン|一)セット|もっかい|もう一回)(?:で|です|お願いします|やります|やりました|でした)?$/;
 function localParse(raw) {
   const t  = normalizeNumbers(String(raw||''));
   const tm = strip(t);
@@ -2789,34 +2793,49 @@ function localParse(raw) {
   // 「取り消し」「今の消して」→ 直前の記録を削除
   if (RE_UNDO.test(tm) && !/\d/.test(tm)) return { undo:true, _local:true };
 
+  // 「さっきと同じ」「同じで」「もう1セット」→ 直前のセットをもう一度
+  if (RE_REPEAT.test(tm)) return { repeat:true, exercise:(matchExercise(tm.replace(RE_REPEAT_WORDS,''), ctx)||{}).n||null, _local:true };
+
+  // 「5キロ上げて12回」「2.5キロ落として」→ 直前の重さからの差。差の数字を重さと読まない
+  // 「1セット目」「3セット目」は何番目かの話。重さや回数の数字として読まない
+  const tNo = t.replace(RE_SET_ORD, ' ');
+  let weightDelta = null, tw = tm.replace(RE_SET_ORD, ' ');
+  const dM = tw.match(/(\d+(?:\.\d+)?)\s*(?:キロ|きろ|kg|KG|Kg|㎏)?\s*(上げ|あげ|足し|たし|増や|ふや|プラス|アップ|下げ|さげ|落と|おと|減ら|へら|マイナス|ダウン)/);
+  if (dM) {
+    weightDelta = parseFloat(dM[1]) * (/下げ|さげ|落と|おと|減ら|へら|マイナス|ダウン/.test(dM[2]) ? -1 : 1);
+    tw = tw.replace(dM[0], ' ');
+  }
+
   const exDef = matchExercise(tm, ctx);
   const exercise = exDef ? exDef.n : null;
 
   // 秒数（プランク等）：「60秒」「1分」「1分30秒」
   let seconds = null;
-  const mM = tm.match(/(\d+(?:\.\d+)?)\s*分/);
-  const sM = tm.match(/(\d+(?:\.\d+)?)\s*秒/);
+  const mM = tw.match(/(\d+(?:\.\d+)?)\s*分/);
+  const sM = tw.match(/(\d+(?:\.\d+)?)\s*秒/);
   if (mM) seconds = parseFloat(mM[1]) * 60;
   if (sM) seconds = (seconds||0) + parseFloat(sM[1]);
 
   // 重量
   let weight = null;
-  const wM = tm.match(/(\d+(?:\.\d+)?)\s*(?:キロ|きろ|kg|KG|Kg|㎏)/);
+  const wM = tw.match(/(\d+(?:\.\d+)?)\s*(?:キロ|きろ|kg|KG|Kg|㎏)/);
   if (wM) weight = parseFloat(wM[1]);
+  if (weight !== null) weightDelta = null;   // 「5キロ上げて45キロ」は45kg
 
   // 回数
   let reps = null;
-  const rM = tm.match(/(\d+)\s*(?:回|かい|レップ|reps?|発)/);
+  const rM = tw.match(/(\d+)\s*(?:回|かい|レップ|reps?|発)/);
   if (rM) reps = parseInt(rM[1], 10);
 
   // セット数：「10回3セット」とまとめて言うことがある
   let setCount = null;
-  const setM = tm.match(/(\d+)\s*セット/);
+  // 「2セット目」「もう1セット」は何セット目かであって、まとめて記録する数ではない
+  const setM = tm.match(/(?<!もう|ラスト|最後の|あと)(\d+)\s*セット(?!目|め)/);
   if (setM) setCount = parseInt(setM[1], 10);
 
   // 「インクライン40×10回」のように、重量の単位だけ落ちた場合（×・かける・空白の前の数字が重量）
   if (weight === null && reps !== null) {
-    const xm = t.match(/(\d+(?:\.\d+)?)\s*(?:×|x|X|\*|＊|かける|掛ける|、|,|\s)\s*(\d+)\s*(?:回|かい|レップ|reps?|発)/);
+    const xm = tNo.match(/(\d+(?:\.\d+)?)\s*(?:×|x|X|\*|＊|かける|掛ける|、|,|\s)\s*(\d+)\s*(?:回|かい|レップ|reps?|発)/);
     if (xm && parseInt(xm[2],10) === reps) {
       const v = parseFloat(xm[1]);
       if (v >= 1 && v <= 500 && !(exDef && (exDef.bw || exDef.time))) weight = v;
@@ -2824,7 +2843,7 @@ function localParse(raw) {
   }
   // 「80キロ10」のように後半の単位が落ちた場合
   if (weight !== null && reps === null && seconds === null) {
-    const tail = tm.slice(tm.indexOf(wM[0]) + wM[0].length);
+    const tail = tw.slice(tw.indexOf(wM[0]) + wM[0].length);
     const t2 = tail.match(/^(\d+)/);
     if (t2) reps = parseInt(t2[1], 10);
   }
@@ -2836,8 +2855,8 @@ function localParse(raw) {
   // strip() は空白や記号を消して「805」にしてしまうので、必ず t（未strip）から拾う。
   // ただし「12時」「3月」「45度」のように、筋トレ以外の数え方が付いた数字は対象外
   // （常時録音では雑談も拾うので、これを回数として記録すると架空のセットが増える）
-  if (weight===null && reps===null && seconds===null && setCount===null && !OTHER_COUNTER.test(t)) {
-    const nums = (t.match(/\d+(?:\.\d+)?/g) || []).map(parseFloat);
+  if (weight===null && reps===null && seconds===null && setCount===null && !OTHER_COUNTER.test(tNo)) {
+    const nums = (tNo.match(/\d+(?:\.\d+)?/g) || []).map(parseFloat);
     const timeMode = (exDef && exDef.time) || (!exDef && ctx.def && ctx.def.time);
     const bwMode   = (exDef && exDef.bw)   || (!exDef && ctx.def && ctx.def.bw);
     // 桁を間違えた聞き取りを記録してしまわないよう、現実的な範囲だけ受け入れる
@@ -2885,7 +2904,7 @@ function localParse(raw) {
 
   if (reps === null && seconds === null) return null;   // 解釈不能 → Claudeへ
 
-  return { exercise, weight, reps, seconds, setCount, set_end:false, note:null, _local:true };
+  return { exercise, weight, reps, seconds, setCount, weightDelta, set_end:false, note:null, _local:true };
 }
 
 // Claude APIで解析（ローカルで解釈できなかった発話のみ）
@@ -3846,6 +3865,15 @@ function isFinishIntent(text){
       || /^(筋トレ|トレーニング)(終了|終わり|おわり)$/.test(t)
       || /^以上(で|を|に)?(終了|しゅうりょう|終わり|おわり|終わります|おわります|終わりました)?(です|します|にします|でした)?$/.test(t) && t !== '以上';
 }
+function splitBySetOrdinal(text){
+  const t = normalizeNumbers(String(text||''));
+  const marks = [...t.matchAll(/(\d+)\s*セット目/g)];
+  if (marks.length < 2) return null;
+  const parts = [];
+  for (let i=0;i<marks.length;i++) parts.push(t.slice(i===0?0:marks[i].index, i+1<marks.length?marks[i+1].index:undefined));
+  // どの部分にも回数か秒数がある時だけ分ける（「2セット目と3セット目は同じ」などは分けない）
+  return parts.every(p => /\d+\s*(回|かい|レップ|発|秒|分)/.test(p)) ? parts : null;
+}
 function isCancelFinish(text){ return /^(続け|つづけ|まだ|キャンセル|やめ|待って|まって|ストップ)/.test(strip(String(text||''))); }
 // 「ラットプル前回」「前回どれくらいだっけ」：記録はせず、前回の記録を見せる（「前回と同じ」は記録の言い方なので除く）
 function isLookup(text){
@@ -3882,6 +3910,9 @@ async function processTranscript(text, meta){
   }
   if (finishTimer && isCancelFinish(text)) { cancelFinish(); vsUtt(text, '終了を取り消し'); return; }
   if (isFinishIntent(text)) { vsUtt(text, '声で終了'); requestFinish(); return; }
+  // 「1セット目60キロ10回、2セット目70キロ8回」→ セットごとに分けて記録
+  const seg = splitBySetOrdinal(text);
+  if (seg) { logEvent(`${seg.length}セット分に分けて記録`); for (const x of seg) { lastAddAt = 0; await processTranscript(x, Object.assign({}, meta)); } return; }
   if (isLookup(text)) {
     const ex = (matchExercise(strip(normalizeNumbers(text)), speechContext()) || {}).n || state.lastExercise;
     if (ex) { showPrevFor(ex); setTranscript('前回の'+ex, true); vsUtt(text, '前回を表示'); }
@@ -3942,6 +3973,16 @@ async function processTranscript(text, meta){
     setTranscript('取り消し：'+(last.exercise||'?')+' '+fmtSet(last), true);
     if(navigator.vibrate) navigator.vibrate([20,40,20]);
     return;
+  }
+
+  // 「さっきと同じ」「もう1セット」＝その種目の直前のセットをもう一度
+  if(parsed.repeat){
+    const ex = parsed.exercise || state.lastExercise;
+    const src = ex && (todaySets().filter(x=>x.exercise===ex).pop() || ((lastSessionOf(ex)||{}).sets||[]).slice(-1)[0]);
+    if(!src){ setTranscript('同じにする記録がありません',false); vsUtt(text, '同じ（対象なし）'); return; }
+    parsed = { exercise:ex, weight:src.weight, reps:src.reps, seconds:src.seconds??null, weight_inherited:true, _local:true };
+    lastAddAt = 0;                               // わざと同じ内容をもう一度記録する
+    logEvent('直前と同じセットをもう一度: '+ex);
   }
 
   // 「違う、インクライン」＝直前の記録を言い直しで上書き
@@ -4011,6 +4052,8 @@ async function processTranscript(text, meta){
   } else if(parsed.weight==null && parsed.exercise && state.lastWeightBy[parsed.exercise]!=null){
     parsed.weight = state.lastWeightBy[parsed.exercise];
     parsed.weight_inherited = true;
+    // 「5キロ上げて12回」：直前の重さに差を足す
+    if(parsed.weightDelta){ parsed.weight = Math.max(0, Math.round((parsed.weight + parsed.weightDelta)*10)/10); logEvent(`直前の重さから${parsed.weightDelta>0?'+':''}${parsed.weightDelta}kg`); }
   }
   if(parsed.weight!=null && !parsed.weight_inherited && parsed.exercise && !(def && def.bw)){
     const fx = plausibleWeight(parsed.exercise, parsed.weight);
