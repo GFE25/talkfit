@@ -130,6 +130,27 @@ with sync_playwright() as p:
     pg.evaluate("vsPush('latParts',[650,80,900,20]); vsPush('lat',1650)")
     check('レポートに速さの内訳が出る', '速さの内訳' in pg.evaluate('vsText()'))
 
+    print('自然な言い回し（12/7）')
+    seed(pg, hist)
+    def say_n(t):
+        pg.evaluate("lastAddAt=0"); n0 = pg.evaluate('state.sets.length'); say(pg, t); return pg.evaluate('state.sets.length') - n0
+    check('「ベンチプレス1セット目始めます」は記録せず種目だけ', say_n('ベンチプレス1セット目始めます') == 0 and pg.evaluate('state.lastExercise') == 'ベンチプレス')
+    check('「60キロ8回やりました」', say_n('60キロ8回やりました') == 1 and last(pg) == ['ベンチプレス', 60, 8])
+    check('「2セット目、70キロで8回できました」は1行だけ（2行にしない）', say_n('2セット目、70キロで8回できました') == 1 and last(pg) == ['ベンチプレス', 70, 8], last(pg))
+    check('「次は3セット目です。80キロを6回」', say_n('次は3セット目です。80キロを6回') == 1 and last(pg) == ['ベンチプレス', 80, 6])
+    check('「さっきと同じ」は直前のセットをもう一度', say_n('さっきと同じ') == 1 and last(pg) == ['ベンチプレス', 80, 6])
+    check('「もう1セット」も同じ', say_n('もう1セット') == 1 and last(pg) == ['ベンチプレス', 80, 6])
+    check('「5キロ上げて6回」は85kg', say_n('5キロ上げて6回') == 1 and last(pg) == ['ベンチプレス', 85, 6], last(pg))
+    check('「5キロ下げて8回」は80kg', say_n('5キロ下げて8回') == 1 and last(pg) == ['ベンチプレス', 80, 8], last(pg))
+    check('「5キロ上げて45キロで12回」は45kg', say_n('5キロ上げて45キロで12回') == 1 and last(pg)[1] == 45, last(pg))
+    check('「1セット目60キロ10回、2セット目70キロ8回」は2行', say_n('1セット目60キロ10回、2セット目70キロ8回') == 2
+          and pg.evaluate("state.sets.slice(-2).map(s=>[s.weight,s.reps])") == [[60, 10], [70, 8]])
+    check('「10回3セット」はまとめて3行', say_n('10回3セット') == 3)
+    say_n('プランク1分')
+    check('「70キロくらいで8回」の「くらい」をプランクと読まない', say_n('ベンチプレス、えーと、たぶん70キロくらいで、8回か9回ぐらいかな、8回で') == 1 and last(pg) == ['ベンチプレス', 70, 8], last(pg))
+    check('「ダンベル10キロで15回、肩のサイドレイズです」', say_n('ダンベル10キロで15回、肩のサイドレイズです') == 1 and last(pg) == ['サイドレイズ', 10, 15], last(pg))
+    check('「休憩します」は記録しない', say_n('休憩します') == 0)
+
     print('筋トレ中に前回の記録')
     seed(pg, hist)
     say(pg, 'ラットプルダウン30キロ20回')
