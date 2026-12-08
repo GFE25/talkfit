@@ -61,7 +61,7 @@ with sync_playwright() as p:
     pg.click('#micBtn'); pg.wait_for_timeout(400)
     st = pg.evaluate("__native.started")
     check('ネイティブ録音を開始（Webのマイクは使わない）', st and pg.evaluate("__gum") == 0, st)
-    check('自分のキーと認識モデル・語彙ヒントを渡す', st['mode'] == 'direct' and st['apiKey'] == 'sk-mine' and st['model'] == 'gpt-4o-transcribe' and st['prompt'].startswith('筋トレの記録'), st)
+    check('自分のキーと認識モデル・いまの種目だけを語彙ヒントに', st['mode'] == 'direct' and st['apiKey'] == 'sk-mine' and st['model'] == 'gpt-4o-transcribe' and st['prompt'] == 'スクワット。', st)
     check('録音中の表示', pg.evaluate("recState") == 'live')
 
     print('書き起こしの受け取り')

@@ -64,9 +64,11 @@ with sync_playwright() as p:
     pg.evaluate("state.lastExercise='インクラインベンチプレス'")
     pr = pg.evaluate("whisperPrompt()")
     check('例文の数字を入れない', not any(ch.isdigit() for ch in pr), pr)
-    check('いまの種目を最後に置く', pr.rstrip('。').endswith('インクラインベンチプレス'), pr)
-    check('ふだんの種目を含む', 'ベンチプレス' in pr and 'ダンベルカール' in pr, pr)
-    check('短い（ヒントを薄めない）', len(pr) < 260, len(pr))
+    # 種目の一覧は渡さない：ジムでは一覧の語が発話の代わりに書き起こされた（2026-12-08）
+    check('いまの種目だけを渡す', pr == 'インクラインベンチプレス。', pr)
+    check('種目の一覧は渡さない', 'ダンベルカール' not in pr, pr)
+    pg.evaluate("state.lastExercise=null")
+    check('種目が決まっていなければ何も渡さない', pg.evaluate("whisperPrompt()") == '')
 
     print('重量の聞き間違い補正')
     f = lambda w, ex='ベンチプレス': pg.evaluate(f"plausibleWeight('{ex}', {w})")
@@ -134,7 +136,7 @@ with sync_playwright() as p:
     pg.click('#micBtn')
     pg.wait_for_function(f"todaySets().length > {c0}", timeout=25000)
     check('gpt-4o-transcribe で認識', reply['model'] == 'gpt-4o-transcribe', reply['model'])
-    check('送ったヒントに数字が無い', reply['prompt'] and not any(ch.isdigit() for ch in reply['prompt']), reply['prompt'])
+    check('送ったヒントに数字が無い', not any(ch.isdigit() for ch in (reply['prompt'] or '')), reply['prompt'])
     log = pg.evaluate("recLog.join('\\n')")
     check('速度の内訳を記録', '速度' in log and '区切り待ち' in log, log[-400:])
     import re

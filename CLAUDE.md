@@ -15,6 +15,7 @@
 - `app-ios/` — iPhoneアプリ版（Capacitor）。録音だけネイティブ（`TalkFitVoicePlugin.swift`）で、音楽と共存させる。手順は `app-ios/README.md`
 - `tests/learning.py`（精度・学習）、`tests/native.py`（アプリ版のJS側）、`tests/verify.py`（検証レポート）
 - `tests/finish.py`（結果画面・学習・種目の誤切り替え）、`tests/gym.py`（ジム検証の再発防止：復唱・軽めスタート・声で終了・前回・履歴）
+- `tests/capture.py`（ジムの騒音・金属音の中で、話し始めが欠けずに1発話1回だけ送られるか。偽マイク）
 - `docs/VALIDATION.md` — ローンチ前の実機検証の手順と合格ライン（アプリの「検証レポート」と同じ基準）
 
 ## 守ること
@@ -25,8 +26,11 @@
 - APIキーをリポジトリに絶対に書かない（Public リポジトリ。GitHub の検出で自動失効した過去がある）
 - 課金判定はサーバー（`worker/src/index.js` の `entitlement`）に集約する。アプリ側の判定は表示用
 - 計測イベント名は Worker の `EVENT_NAMES` に追加しないと捨てられる
-- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py` を通す
-- 認識のヒント文（whisperPrompt）に数字の例文を入れない（無音区間で例文そのものが書き起こされ、架空のセットが増える）
+- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py` を通す
+- 認識のヒント文（whisperPrompt）は「いまの種目名」だけ。種目の一覧や数字の例文を入れない（騒音下では一覧の語が発話の代わりに書き起こされ、「60キロ8回」が「腕立て伏せ8回」になった）
+- Web版のハンズフリーは PCM 方式（`pcmStep`/`pcmFinish`）：マイクの音を途切れなく持ち、声の区間だけを直前0.6秒ごと16kHz WAVで送る。MediaRecorder を区切りごとに作り直す方式は、その間に話し始めが落ちる（80キロ→10キロ）ので使わない（音声エンジンが無い端末だけの予備）
+- 声の大きさは3フレーム続いた音で測る（一瞬の金属音を基準にすると直後の声が切れる）。声が0.35秒未満の区間は物音として送らない
+- 種目名を言わずに次へ移った時は `guessNextExercise`：3セット以上・休憩の2倍以上あいた・重さがいまの種目と違い、ふだん次にやる種目の1セット目に近い時だけ推定（画面に「推定」と出す）
 - 個人学習は `state.learn`（alias / numFix / noFix / pace / insight）。重量の自動補正は履歴3件以上の種目だけ。
   例外は `warmupFix`：持てる上限超え（履歴不要）、いつもの1セット目より大幅に重い1セット目、今日の重量から急に跳ねた時に「軽い方の読み」（600→60、80/90→20）へ。直されたら noFix で以後補正しない
 - 種目名だけの発話は、声が0.4秒未満なら種目を切り替えない（声なし区間に語彙ヒントの一語が書き起こされるため）。語彙ヒントの復唱は破棄する

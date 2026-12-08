@@ -151,6 +151,23 @@ with sync_playwright() as p:
     check('「ダンベル10キロで15回、肩のサイドレイズです」', say_n('ダンベル10キロで15回、肩のサイドレイズです') == 1 and last(pg) == ['サイドレイズ', 10, 15], last(pg))
     check('「休憩します」は記録しない', say_n('休憩します') == 0)
 
+    print('12/8 のジム検証から')
+    today3 = [S('tb1','ベンチプレス',20,10,9*60000), S('tb2','ベンチプレス',60,8,7*60000), S('tb3','ベンチプレス',80,6,4*60000)]
+    seed(pg, hist + today3); pg.evaluate("state.lastExercise='ベンチプレス'; saveState()")
+    say(pg, '30キロ20回')
+    check('3セット後・4分あけて・ラットプルのいつもの重さ → ラットプルダウンと推定', last(pg) == ['ラットプルダウン', 30, 20], last(pg))
+    check('推定したことを画面に出す', '推定' in pg.inner_text('#transcriptPill'))
+    seed(pg, hist + today3); pg.evaluate("state.lastExercise='ベンチプレス'; saveState()")
+    say(pg, '80キロ6回')
+    check('同じ重さなら今の種目のまま', last(pg) == ['ベンチプレス', 80, 6], last(pg))
+    seed(pg, hist + [S('tb1','ベンチプレス',20,10,6*60000), S('tb2','ベンチプレス',60,8,4*60000), S('tb3','ベンチプレス',80,6,60000)])
+    pg.evaluate("state.lastExercise='ベンチプレス'; saveState()")
+    say(pg, '30キロ20回')
+    check('ふだんの休憩の間（1分）なら今の種目のまま', last(pg)[0] == 'ベンチプレス', last(pg))
+    pg.evaluate("state.lastExercise='インクラインベンチプレス'")
+    check('語彙ヒントはいまの種目だけ（一覧を渡さない）', pg.evaluate('whisperPrompt()') == 'インクラインベンチプレス。', pg.evaluate('whisperPrompt()'))
+    check('一覧の復唱はこれまで通り捨てる', pg.evaluate("isPromptEcho('腕立て伏せ、アームカール、デッドリフト、ペックデックフライ、ベンチプレス')"))
+
     print('筋トレ中に前回の記録')
     seed(pg, hist)
     say(pg, 'ラットプルダウン30キロ20回')
