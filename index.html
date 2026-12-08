@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=33"></script>
+<script src="config.js?v=34"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1185,7 +1185,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
 <script>
 // ───── Constants ─────
-const BUILD = 33; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 34; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2601,6 +2601,39 @@ function usualRest(ex){
   if (e && e.length >= 5) return median(e);
   return r.med;
 }
+// 種目名を言わずに次の種目へ移った時の推定。
+// 2026-12-08：インクライン3セットの後、3分あけて「30キロ20回」→ 実際はラットプルダウン（いつも30キロ20回から始める）。
+// 次の条件が全部そろった時だけ、ふだんこの種目の次にやる種目として記録する：
+//   いまの種目を今日3セット以上やった／いつもの休憩の2倍（最低2分半）以上あいた／
+//   言った重さが、いまの種目の今日の重さから離れていて、次の種目のいつもの1セット目に近い
+function guessNextExercise(cur, w){
+  if (!cur || !(w > 0)) return null;
+  const today = todaySets(), mine = today.filter(x=>x.exercise===cur);
+  if (mine.length < 3) return null;
+  const last = today[today.length-1], gap = (Date.now() - last.ts) / 1000;
+  if (gap < Math.max(150, 2 * (usualRest(cur) || 90))) return null;
+  const curW = mine[mine.length-1].weight;
+  if (curW > 0 && Math.abs(w - curW) / curW <= 0.15) return null;      // いまの種目の重さと変わらない
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const days = new Map();
+  for (const x of state.sets) if (x.exercise && x.ts < t0.getTime()) { const k = dayKeyOf(x.ts); if (!days.has(k)) days.set(k, []); days.get(k).push(x); }
+  const next = {}, firstW = {};
+  for (const list of days.values()) {
+    list.sort((a,b)=>a.ts-b.ts);
+    const order = [], seenW = new Set();
+    for (const x of list) {
+      if (order[order.length-1] !== x.exercise) order.push(x.exercise);
+      if (x.weight > 0 && !seenW.has(x.exercise)) { seenW.add(x.exercise); (firstW[x.exercise] = firstW[x.exercise] || []).push(x.weight); }   // その日の1セット目の重さ
+    }
+    for (let i = 0; i + 1 < order.length; i++) if (order[i] === cur) next[order[i+1]] = (next[order[i+1]] || 0) + 1;
+  }
+  const done = new Set(today.map(x=>x.exercise));
+  const cands = Object.entries(next).filter(([ex]) => ex !== cur && !done.has(ex) && firstW[ex])
+    .map(([ex, n]) => ({ ex, n, fw: median(firstW[ex]) }))
+    .filter(c => Math.abs(w - c.fw) / c.fw <= 0.25)
+    .sort((a,b) => b.n - a.n);
+  return cands.length ? cands[0].ex : null;
+}
 function fmtMS(sec){ sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`; }
 function updateRestBar(){
   const el = document.getElementById('restBar'); if (!el) return;
@@ -3567,6 +3600,7 @@ async function startCapture(){
       // ここでは「声かどうか」を判定しない。音量は2つの用途にしか使わない：
       //   1) どこで区切るか（しゃべっている最中に切らない）
       //   2) その区間に一度でも声量の山があったか（無ければ送らない）
+      if(autoOn && pcmAuto){ pcmStep(ch, vol - noiseFloor); return; }
       if(autoOn && mediaRec){
         const over = vol - noiseFloor;
         if(over > chunkPeakOver) chunkPeakOver = over;
@@ -3705,7 +3739,14 @@ let pendingPartial = null, pendingTimer = null;
 // ・並べる語は辞書の全種目ではなく、その人が実際にやっている種目に絞る。
 const DEFAULT_PROMPT_EX = ['プランク','腕立て伏せ','腹筋','サイドレイズ','アームカール','ショルダープレス',
   'レッグプレス','ラットプルダウン','デッドリフト','スクワット','ベンチプレス'];
+// 語彙ヒント（認識エンジンに渡す文脈）。
+// 以前は種目名の一覧を渡していたが、ジムの騒音では一覧の語が実際の発話の代わりに書き起こされた
+// （2026-12-08：「60キロ8回」→「腕立て伏せ8回」。一覧の先頭が腕立て伏せだった）。声の無い区間では一覧そのものが返り、
+// 36分で657回。今は「いまの種目名」だけを渡す。復唱されてもいまの種目のままで、何も壊れない。
 function whisperPrompt(){
+  return state.lastExercise ? state.lastExercise + '。' : '';
+}
+function whisperPromptList(){
   const st = personalStats();
   const order = [];
   if (st.top.length < 5) order.push(...DEFAULT_PROMPT_EX);
@@ -3756,7 +3797,7 @@ async function sendAudio(blob, filename, audioSec, meta){
     fd.append('temperature','0');
     // 語彙ヒント：種目名は一般語彙から外れるため、文脈を与えないと
     // 「ベンチプレス」等が別の語に化ける。既知の種目名を辞書として渡す。
-    fd.append('prompt', whisperPrompt());
+    const wp = whisperPrompt(); if (wp) fd.append('prompt', wp);
     if(cfg.lang) fd.append('language',cfg.lang);
     if(useBackend()){
       const r = await api('/v1/transcribe', {
@@ -3845,7 +3886,7 @@ function isPromptEcho(text){
   if (/\d|[一二三四五六七八九十百]/.test(normalizeNumbers(t))) return false;   // 数字があれば発話の可能性が高い
   const f = foldKana(strip(t));
   let hit = 0;
-  for (const term of new Set(whisperPrompt().replace(/^筋トレの記録。/,'').replace(/。$/,'').split('、'))) {
+  for (const term of new Set(whisperPromptList().replace(/^筋トレの記録。/,'').replace(/。$/,'').split('、'))) {
     const k = foldKana(strip(term));
     if (k.length >= 3 && f.includes(k)) hit++;
   }
@@ -4034,7 +4075,11 @@ async function processTranscript(text, meta){
 
   // 2セット目以降は種目名を言わないことが多い。直前の種目を引き継ぐ
   const saidEx = !!parsed.exercise;
-  if(!parsed.exercise&&state.lastExercise) parsed.exercise=state.lastExercise;
+  if(!parsed.exercise&&state.lastExercise){
+    const g = parsed.weight!=null && !parsed.repeat ? guessNextExercise(state.lastExercise, parsed.weight) : null;
+    if(g){ logEvent(`種目名なし・間があいた・重さが合う → 次の種目 ${g} と推定`); vsUtt(text, '次の種目と推定', state.lastExercise+'→'+g); parsed.exercise = g; parsed.guessed = true; }
+    else parsed.exercise=state.lastExercise;
+  }
   // 重さを言ったのに、引き継いだ種目が自重（腕立て伏せ等）なら、引き継ぎの方が間違い。
   // 直前にやっていた重量種目に戻す（勝手な切り替えの被害を記録に出さない最後の砦）
   if(!saidEx && parsed.weight!=null && parsed.exercise && EX_BY_NAME[parsed.exercise] && EX_BY_NAME[parsed.exercise].bw){
@@ -4102,7 +4147,7 @@ async function processTranscript(text, meta){
     logEvent(`記録 +${n} → 本日${todaySets().length}セット`);
     track('set_voice'); vsUtt(text, '記録');
     if(!merged) paceUpdate(false);          // 割れずに一度で記録できた＝待ち時間は足りている
-    setTranscript(`${row.exercise||'?'} · ${fmtSet(row)}${n>1?' ×'+n+'セット':''}`
+    setTranscript(`${row.exercise||'?'}${parsed.guessed?'（推定）':''} · ${fmtSet(row)}${n>1?' ×'+n+'セット':''}`
       + (parsed.weight_fixed_from!=null ? `（${parsed.weight_fixed_from}→${parsed.weight}kgに補正）` : ''), true);
     // 音を最優先で鳴らす。画面の描き直し（履歴が増えるほど重い）を待たせない
     playSuccessTone();
@@ -4265,6 +4310,74 @@ function startTalking(){
 // ───── ハンズフリー：切れ目なく録り続けて、区切るたびに送る ─────
 // タップは要らない。音楽が鳴っていても関係ない。声かどうかの判定をしないので、
 // 「音楽と声を音量で見分ける」という不可能な前提が消える。
+// ───── ハンズフリー（PCM方式）：途切れなく聞き、声の区間だけを送る ─────
+let pcmAuto = false, pcmRing = [], pcmRingLen = 0, pcmSeg = null;
+const PCM_PREROLL_SEC = 0.6;   // 声と判定される前の音も入れる（語頭の子音は小さく、判定より先に始まっている）
+const PCM_VOICED_MIN_MS = 350; // 声と呼べる長さ。金属音や物を置く音は一瞬で終わる（響きを含めても0.3秒弱）
+const PCM_SEG_MIN_SEC = 0.6;
+function pcmReset(){ pcmRing = []; pcmRingLen = 0; pcmSeg = null; }
+function pcmStep(ch, over){
+  const sr = (audioCtx && audioCtx.sampleRate) || 44100;
+  const frame = new Float32Array(ch);            // inputBuffer は使い回されるので写す
+  const frameMs = frame.length / sr * 1000;
+  const now = Date.now();
+  if (!pcmSeg) {
+    pcmRing.push(frame); pcmRingLen += frame.length;
+    while (pcmRing.length > 1 && pcmRingLen - pcmRing[0].length >= sr * PCM_PREROLL_SEC) pcmRingLen -= pcmRing.shift().length;
+    if (over >= cfg.volThr) {                    // 声らしい音が来た：直前の音ごと区間を始める
+      pcmSeg = { frames: pcmRing.slice(), len: pcmRingLen, startAt: now, peak: over, level: 0, prev: over, prev2: 0, voicedMs: frameMs, lastVoiceAt: now };
+      pcmRing = []; pcmRingLen = 0;
+    }
+    return;
+  }
+  const g = pcmSeg;
+  g.frames.push(frame); g.len += frame.length;
+  if (over > g.peak) g.peak = over;
+  if (over >= cfg.volThr) g.voicedMs += frameMs;
+  // 声の大きさは「3フレーム続いた音」の最大で測る。一瞬の金属音を声の大きさとみなすと、
+  // その直後の声が相対的に小さく見えて「話し終わった」と判定され、発話が途中で切れる（2026-12-08）
+  const sustained = Math.min(over, g.prev, g.prev2); g.prev2 = g.prev; g.prev = over;   // 3フレーム（約0.25秒）続いた音
+  if (sustained > g.level) g.level = sustained;
+  // 話し終わり：声と呼べる音が途切れた時刻
+  if (over >= Math.max(cfg.volThr*0.7, g.level*0.35)) g.lastVoiceAt = now;
+  const segSec = g.len / sr;
+  if (segSec >= CHUNK_MAX_SEC) return pcmFinish('上限');
+  if (now - g.lastVoiceAt >= paceTail() && segSec >= PCM_SEG_MIN_SEC) pcmFinish('発話終了');
+}
+function pcmFinish(reason){
+  const g = pcmSeg; pcmSeg = null;
+  const sr = (audioCtx && audioCtx.sampleRate) || 44100;
+  // 区間の終わりの数フレームは、次の区間の頭（直前の音）としても使う。途切れを作らない
+  const keep = Math.ceil(sr * PCM_PREROLL_SEC / 4096) + 1;
+  pcmRing = g.frames.slice(-keep); pcmRingLen = pcmRing.reduce((a,f)=>a+f.length,0);
+  chunkStartAt = Date.now();
+  if (g.voicedMs < PCM_VOICED_MIN_MS) {
+    // 一瞬の物音。送ってもエンジンが何かを書き起こすだけ（架空のセットや種目の切り替えの元）
+    if (g.peak >= cfg.volThr && g.voicedMs >= frameMsOf(sr)*2) vsDrop('声が短く物音扱い', Math.round(g.voicedMs)+'ms');
+    return;
+  }
+  const cutAt = Date.now();
+  if (reason === '発話終了' || reason === '上限') setTranscript('認識中…', false);
+  const pcm16 = pcmTo16k(g.frames, g.len, sr);
+  const blob = new Blob([encodeWAV(pcm16, 16000)], { type:'audio/wav' });
+  sendAudio(blob, 'audio.wav', pcm16.length/16000,
+    { speechEndAt: g.lastVoiceAt, cutAt, blobAt: Date.now(), voicedMs: g.voicedMs, peakOver: g.peak, pcm: true });
+}
+function frameMsOf(sr){ return 4096 / sr * 1000; }
+// 16kHzに落とす（認識に十分で、送る量が1/3になる）。間引きの前に平均して折り返し雑音を抑える
+function pcmTo16k(frames, len, sr){
+  const all = new Float32Array(len); let o = 0;
+  for (const f of frames) { all.set(f, o); o += f.length; }
+  if (Math.abs(sr - 16000) < 1) return all;
+  const ratio = sr / 16000, n = Math.floor(len / ratio), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = a; j < b; j++) sum += all[j];
+    out[i] = sum / Math.max(1, b - a);
+  }
+  return out;
+}
+
 function startChunk(){
   if(!autoOn || recState!=='live' || !mediaStream || !window.MediaRecorder) return;
   try {
@@ -4333,10 +4446,16 @@ function cutChunk(reason){
 function startAuto(){
   autoOn = true;
   setTranscript('聞いています・そのまま話してください', false);
+  // 音声エンジンが動いていれば、マイクの生の音を途切れなく持ち続けて、声の区間だけを切り出す。
+  // MediaRecorder は区切るたびに止めて作り直すので、その間（端末によって0.1〜0.5秒）は何も録れない。
+  // ジムでは騒音で数秒おきに区切りが入り、話し始めの「はち」「きゅう」が落ちていた
+  // （2026-12-08：80キロ→10キロ、90キロ→7キロ・50キロ）。
+  pcmAuto = !!(audioCtx && processor && cfg.autoEngine !== 'recorder');
+  if (pcmAuto) { pcmReset(); chunkStartAt = Date.now(); return; }
   startChunk();
 }
 function stopAuto(){
-  autoOn = false;
+  autoOn = false; pcmAuto = false; pcmSeg = null; pcmRing = [];
   clearTimeout(chunkGuardTimer);
   if(mediaRec){ const r=mediaRec; mediaRec=null; try{ r.stop(); }catch(e){} }
 }
