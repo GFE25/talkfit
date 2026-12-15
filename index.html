@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=34"></script>
+<script src="config.js?v=35"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1185,7 +1185,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
 <script>
 // ───── Constants ─────
-const BUILD = 34; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 35; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1357,7 +1357,7 @@ const EX_DEF = [
   {n:'レッグレイズ', a:['足上げ'], m:'hipflexor', m2:['abs'], bw:true},
   {n:'ハンギングレッグレイズ', a:['ハンギング'], m:'hipflexor', m2:['abs'], bw:true},
   {n:'アブローラー', a:['腹筋ローラー','ローラー'], m:'abs', bw:true},
-  {n:'プランク', a:['フロントブリッジ'], m:'abs', bw:true, time:true},
+  {n:'プランク', a:['フロントブリッジ','体幹'], m:'abs', bw:true, time:true},
   {n:'サイドプランク', a:['サイドブリッジ'], m:'oblique', bw:true, time:true},
   {n:'ロシアンツイスト', a:['ツイスト'], m:'oblique', bw:true},
   {n:'バイシクルクランチ', a:['バイシクル'], m:'oblique', m2:['abs'], bw:true},
@@ -2609,11 +2609,13 @@ function usualRest(ex){
 function guessNextExercise(cur, w){
   if (!cur || !(w > 0)) return null;
   const today = todaySets(), mine = today.filter(x=>x.exercise===cur);
-  if (mine.length < 3) return null;
+  if (mine.length < 2) return null;
   const last = today[today.length-1], gap = (Date.now() - last.ts) / 1000;
-  if (gap < Math.max(150, 2 * (usualRest(cur) || 90))) return null;
   const curW = mine[mine.length-1].weight;
   if (curW > 0 && Math.abs(w - curW) / curW <= 0.15) return null;      // いまの種目の重さと変わらない
+  // 今日のこの種目の重さの半分未満か2倍超：別の種目に移った可能性が高い（ラットプル50〜70kg → 16kg）
+  const ws = mine.map(x=>x.weight).filter(x=>x>0);
+  const far = ws.length && (w < Math.min(...ws) * 0.5 || w > Math.max(...ws) * 2);
   const t0 = new Date(); t0.setHours(0,0,0,0);
   const days = new Map();
   for (const x of state.sets) if (x.exercise && x.ts < t0.getTime()) { const k = dayKeyOf(x.ts); if (!days.has(k)) days.set(k, []); days.get(k).push(x); }
@@ -2627,7 +2629,19 @@ function guessNextExercise(cur, w){
     }
     for (let i = 0; i + 1 < order.length; i++) if (order[i] === cur) next[order[i+1]] = (next[order[i+1]] || 0) + 1;
   }
+  // 重いセットの途中の「20キロ台」は、別の種目より「はちじゅう・きゅうじゅう」の聞き間違い（warmupFix④）を優先
+  const lw = curW || 0, ones = w % 10;
+  if (far && w >= 20 && w < 30 && lw >= 60 && [80+ones, 90+ones].some(c => Math.abs(c - lw) <= 20)) return null;
+  if (far) { if (gap < 60) return null; }
+  else if (mine.length < 3 || gap < Math.max(150, 2 * (usualRest(cur) || 90))) return null;
   const done = new Set(today.map(x=>x.exercise));
+  if (far) {
+    // 順番の履歴が無くても、ふだんやる種目のうち、この重さで始めることが多いものを選ぶ
+    const pool = Object.keys(firstW).filter(ex => ex !== cur && !done.has(ex))
+      .map(ex => { const fw = median(firstW[ex]); return { ex, n: (next[ex]||0) * 100 + firstW[ex].length, err: Math.abs(w - fw) / fw }; })
+      .filter(c => c.err <= 0.15).sort((a,b) => (a.err - b.err) || (b.n - a.n));   // 重さが一番近い種目、同じなら順番の履歴・回数
+    return pool.length ? pool[0].ex : null;
+  }
   const cands = Object.entries(next).filter(([ex]) => ex !== cur && !done.has(ex) && firstW[ex])
     .map(([ex, n]) => ({ ex, n, fw: median(firstW[ex]) }))
     .filter(c => Math.abs(w - c.fw) / c.fw <= 0.25)
@@ -3798,6 +3812,7 @@ async function sendAudio(blob, filename, audioSec, meta){
     // 語彙ヒント：種目名は一般語彙から外れるため、文脈を与えないと
     // 「ベンチプレス」等が別の語に化ける。既知の種目名を辞書として渡す。
     const wp = whisperPrompt(); if (wp) fd.append('prompt', wp);
+    meta.prompt = wp;
     if(cfg.lang) fd.append('language',cfg.lang);
     if(useBackend()){
       const r = await api('/v1/transcribe', {
@@ -3944,6 +3959,12 @@ async function processTranscript(text, meta){
   meta = meta || {};
   logEvent('認識→「'+text+'」');
   if (Date.now() < finishingUntil) { logEvent('終了処理中のため破棄'); return; }
+  // 声の無い区間では、渡したヒント（いまの種目名）がそのまま返る。その間に種目を変えていると
+  // 前の種目に戻されてしまう（2026-12-15：プランク→「トライセプスプレスダウン。」で戻った）
+  if (meta && meta.prompt && foldKana(strip(text)) === foldKana(strip(meta.prompt))) {
+    logEvent('ヒントの復唱（声なし）のため破棄'); vsBump('echo'); echoTimes.push(Date.now());
+    return;
+  }
   if (isPromptEcho(text)) {
     logEvent('語彙ヒントの復唱（声なし）のため破棄');
     vsBump('echo'); vsUtt(text, '復唱を破棄'); echoTimes.push(Date.now());
@@ -4313,7 +4334,8 @@ function startTalking(){
 // ───── ハンズフリー（PCM方式）：途切れなく聞き、声の区間だけを送る ─────
 let pcmAuto = false, pcmRing = [], pcmRingLen = 0, pcmSeg = null;
 const PCM_PREROLL_SEC = 0.6;   // 声と判定される前の音も入れる（語頭の子音は小さく、判定より先に始まっている）
-const PCM_VOICED_MIN_MS = 350; // 声と呼べる長さ。金属音や物を置く音は一瞬で終わる（響きを含めても0.3秒弱）
+const PCM_VOICED_MIN_MS = 300; // 声と呼べる長さ。金属音は響きを含めても3フレーム（0.28秒）まで。12/15 に4フレーム（0.34秒）の区間を61回捨てていた（「フライ」など短い発話かもしれない）ので、4フレームからは送る。
+                               // 物音が送られても、返るのはヒント（いまの種目名）の復唱で、上で捨てる
 const PCM_SEG_MIN_SEC = 0.6;
 function pcmReset(){ pcmRing = []; pcmRingLen = 0; pcmSeg = null; }
 function pcmStep(ch, over){
@@ -4358,7 +4380,14 @@ function pcmFinish(reason){
   }
   const cutAt = Date.now();
   if (reason === '発話終了' || reason === '上限') setTranscript('認識中…', false);
-  const pcm16 = pcmTo16k(g.frames, g.len, sr);
+  // 話し終わりの後の待ち時間（無音）は送らない。0.25秒だけ残す。送る量と認識の時間が減る
+  const tailSamples = Math.max(0, Math.round((Date.now() - g.lastVoiceAt - 250) / 1000 * sr));
+  let frames = g.frames, len = g.len;
+  if (tailSamples > 0 && len - tailSamples > sr * 0.4) {
+    len -= tailSamples; let acc = 0; frames = [];
+    for (const f of g.frames) { if (acc >= len) break; frames.push(acc + f.length > len ? f.subarray(0, len - acc) : f); acc += f.length; }
+  }
+  const pcm16 = pcmTo16k(frames, len, sr);
   const blob = new Blob([encodeWAV(pcm16, 16000)], { type:'audio/wav' });
   sendAudio(blob, 'audio.wav', pcm16.length/16000,
     { speechEndAt: g.lastVoiceAt, cutAt, blobAt: Date.now(), voicedMs: g.voicedMs, peakOver: g.peak, pcm: true });

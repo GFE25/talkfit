@@ -168,6 +168,22 @@ with sync_playwright() as p:
     check('語彙ヒントはいまの種目だけ（一覧を渡さない）', pg.evaluate('whisperPrompt()') == 'インクラインベンチプレス。', pg.evaluate('whisperPrompt()'))
     check('一覧の復唱はこれまで通り捨てる', pg.evaluate("isPromptEcho('腕立て伏せ、アームカール、デッドリフト、ペックデックフライ、ベンチプレス')"))
 
+    print('12/15 のジム検証から')
+    curl = [S(f'c{d}', 'ダンベルカール', 16, 10, d*DAY + 1800000) for d in (7, 4)]
+    lat_today = [S('tl1','ラットプルダウン',50,10,5*60000), S('tl2','ラットプルダウン',70,8,3*60000), S('tl3','ラットプルダウン',50,10,90000)]
+    seed(pg, hist + curl + lat_today); pg.evaluate("state.lastExercise='ラットプルダウン'; saveState()")
+    say(pg, '16キロ10回')
+    check('ラットプル50〜70kgの後の「16キロ」は、いつも16kgのダンベルカールと推定', last(pg) == ['ダンベルカール', 16, 10], last(pg))
+    sq = [S('ts1','スクワット',60,10,5*60000), S('ts2','スクワット',90,8,2*60000)]
+    seed(pg, hist + curl + [S('a1','アームカール',20,10,3*DAY), S('a2','アームカール',20,10,5*DAY)] + sq)
+    pg.evaluate("state.lastExercise='スクワット'; saveState()")
+    say(pg, '20キロ8回')
+    check('スクワット90kgの後の「20キロ」は別の種目ではなく90kgの聞き間違い', last(pg) == ['スクワット', 90, 8], last(pg))
+    seed(pg, hist); say(pg, 'トライセプスプレスダウン20キロ10回'); say(pg, '体幹1分')
+    check('「体幹1分」はプランク', last(pg)[0] == 'プランク', last(pg))
+    pg.evaluate("processTranscript('トライセプスプレスダウン。', {prompt:'トライセプスプレスダウン。', voicedMs:6800})"); pg.wait_for_timeout(80)
+    check('渡したヒント（前の種目名）がそのまま返っても種目を戻さない', pg.evaluate('state.lastExercise') == 'プランク', pg.evaluate('state.lastExercise'))
+
     print('筋トレ中に前回の記録')
     seed(pg, hist)
     say(pg, 'ラットプルダウン30キロ20回')
