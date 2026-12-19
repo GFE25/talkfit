@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=35"></script>
+<script src="config.js?v=36"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -22,24 +22,28 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <!-- 音声認識の通信を事前につないでおく（初回の発話で TLS 接続の待ち時間を払わない） -->
 <link rel="preconnect" href="https://api.openai.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin/>
 <style>
 :root {
-  --bg: #0C0C0E;
-  --surface: #1C1C1E;
-  --surface2: #2C2C2E;
-  --border: rgba(255,255,255,0.08);
-  --border2: rgba(255,255,255,0.14);
-  --accent: #4F7FFF;
-  --accent-glow: rgba(79,127,255,0.38);
+  /* Plate：ジムの床（ラバーの黒）、チョークの白、競技用プレートの青（20kg）。色は意味がある時だけ使う */
+  --bg: #000000;
+  --surface: #151515;
+  --surface2: #242424;
+  --border: rgba(243,241,236,0.08);
+  --border2: rgba(243,241,236,0.16);
+  --accent: #3D6FE0;
+  --accent-glow: rgba(61,111,224,0.30);
+  --chalk: #F3F1EC;
+  --num: 'Barlow Condensed', 'SF Compact Display', 'Arial Narrow', sans-serif;
   --green: #30D158;
   --red: #FF453A;
   --yellow: #FFD60A;
-  --fg: #FFFFFF;
-  --fg2: #8E8E93;
-  --fg3: #48484A;
-  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, sans-serif;
+  --fg: #F3F1EC;
+  --fg2: #9C9B96;
+  --fg3: #5E5D5A;
+  /* 小さな数字は本文と同じ書体で桁だけ揃える（等幅書体は使わない） */
+  --mono: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Helvetica Neue', sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Helvetica Neue', Helvetica, sans-serif;
   --r: 14px;
   --r-sm: 10px;
 }
@@ -501,7 +505,7 @@ input, select, textarea { font-family: inherit; }
 .prev-bar .pb-h b{color:var(--fg);font-size:13px}
 .prev-bar .pb-h .r{margin-left:auto}
 .prev-bar .sd-sets{margin-top:6px}
-.finish-count{display:none;flex-shrink:0;align-items:center;gap:10px;width:calc(100% - 40px);margin:0 20px 8px;padding:10px 14px;border-radius:var(--r-sm);background:linear-gradient(135deg,rgba(79,127,255,.25),rgba(123,92,255,.25));font-size:14px;font-weight:600}
+.finish-count{display:none;flex-shrink:0;align-items:center;gap:10px;width:calc(100% - 40px);margin:0 20px 8px;padding:10px 14px;border-radius:var(--r-sm);background:var(--surface);font-size:14px;font-weight:600}
 .finish-count button{margin-left:auto;height:32px;padding:0 14px;border-radius:100px;background:var(--surface);color:var(--fg);font-size:13px;font-weight:600}
 
 /* ══════════════════════════
@@ -712,6 +716,93 @@ input, select, textarea { font-family: inherit; }
 .learn-row button{background:none;border:none;color:var(--fg3);font-size:18px;line-height:1;padding:0 4px;cursor:pointer}
 .learn-empty{font-size:13px;color:var(--fg3)}
 details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 12px}
+
+/* ═════ Plate（build 36 の再設計） ═════ */
+/* 数字の書体はアプリに同梱（ジムの電波が弱くても、オフラインでも同じ見た目）。SIL OFL：fonts/OFL-BarlowCondensed.txt */
+@font-face { font-family:'Barlow Condensed'; font-weight:600; font-style:normal; font-display:swap; src:url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family:'Barlow Condensed'; font-weight:700; font-style:normal; font-display:swap; src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2'); }
+body { font-variant-numeric: tabular-nums; }
+.header { padding-top: 10px; padding-bottom: 6px; }
+#screen-record { padding: 6px 20px 24px; gap: 0; align-items: stretch; }
+
+/* いま */
+.stage { padding: 8px 0 4px; }
+#screen-record .now-bar { display:flex; align-items:center; gap:10px; width:100%; margin:0; padding:0; background:none; border:0; border-radius:0; text-align:left; min-height:44px; }
+#screen-record .now-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+#screen-record .now-ex { font-size:26px; font-weight:700; letter-spacing:-.01em; line-height:1.2; color:var(--fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+#screen-record .now-edit { font-size:14px; color:var(--fg2); padding:8px 0 8px 12px; flex-shrink:0; }
+#screen-record .now-sub { font-family:var(--sans); font-size:13px; color:var(--fg2); margin:2px 0 0 20px; flex:none; }
+
+.stamp { margin: 18px 0 6px; min-height: 132px; display:flex; flex-direction:column; justify-content:flex-end; }
+.stamp .st-n { font-size:14px; color:var(--fg2); margin-bottom:2px; }
+.stamp .st-v { font-family:var(--num); line-height:.86; display:flex; align-items:baseline; flex-wrap:nowrap; white-space:nowrap; }
+.stamp .st-v b { font-weight:700; font-size:112px; letter-spacing:-.01em; color:var(--fg); }
+.stamp .st-v i { font-style:normal; font-family:var(--sans); font-weight:600; font-size:20px; color:var(--fg2); margin:0 10px 0 4px; }
+.stamp .st-v em { font-style:normal; font-weight:500; font-size:56px; color:var(--fg3); margin:0 8px 0 0; }
+.stamp.empty { justify-content:center; }
+.stamp .st-hint { font-size:17px; line-height:1.6; color:var(--fg2); }
+.stamp.hit .st-v { animation: stampIn .42s cubic-bezier(.2,1.4,.4,1); transform-origin: left bottom; }
+@keyframes stampIn { 0% { transform: scale(1.12); opacity:.2; } 100% { transform: scale(1); opacity:1; } }
+@media (prefers-reduced-motion: reduce) { .stamp.hit .st-v { animation:none; } }
+@media (max-width: 360px) { .stamp .st-v b { font-size:92px; } .stamp .st-v em { font-size:46px; } }
+
+#screen-record .prev-bar { display:none; width:auto; margin:10px 0 0; padding:0; background:none; border-radius:0; font-size:13px; }
+#screen-record .prev-bar.flash { box-shadow:none; }
+#screen-record .prev-bar .pb-h { gap:8px; color:var(--fg2); }
+#screen-record .prev-bar .sd-sets { margin-top:6px; gap:6px; }
+.sd-set { font-family:var(--num); font-size:17px; font-weight:600; letter-spacing:.01em; padding:3px 9px; border-radius:6px; background:var(--surface); color:var(--fg); }
+.sd-set.best { outline:none; background:var(--accent); color:#fff; }
+#screen-record .rest-bar { width:auto; margin:14px 0 0; padding:0; background:none; border:0; border-radius:0; justify-content:flex-start; gap:10px; align-items:baseline; }
+#screen-record .rest-bar .rb-k { font-size:13px; }
+#screen-record .rest-bar .rb-t { font-family:var(--num); font-size:30px; font-weight:600; }
+#screen-record .rest-bar.over .rb-t { color:#E8B931; }
+
+/* 聞いている */
+.listen { margin: 22px 0 6px; display:flex; flex-direction:column; align-items:stretch; gap:8px; }
+.listen .mic-btn { width:100%; height:64px; border-radius:16px; background:var(--chalk); color:#000; flex-direction:row; gap:12px; padding:0 18px; }
+.listen .mic-btn:active { transform:scale(.98); }
+.listen .mic-btn:focus-visible, .now-bar:focus-visible, .finish-btn:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.listen .ring-idle-view { display:flex; flex-direction:row; align-items:center; justify-content:center; gap:12px; }
+.listen .ring-tap-hint { font-size:17px; font-weight:700; color:#000; opacity:1; }
+.mic-glyph { width:14px; height:14px; border-radius:50%; background:#C8362E; box-shadow:0 0 0 4px rgba(200,54,46,.18); }
+.listen .ring-live-view { display:none; flex-direction:row; align-items:center; gap:14px; width:100%; }
+.listen .mic-btn.live, .listen .mic-btn.live:hover { background:var(--surface); color:var(--fg); transition:none; }
+.listen .waveform { flex:1; display:flex; align-items:center; justify-content:space-between; gap:3px; height:44px; }
+.listen .mic-btn .waveform .bar, .listen .mic-btn.live .waveform .bar { width:3px; border-radius:2px; background:var(--fg); transition:height .08s linear; animation:none !important; }
+.listen .mic-label { font-size:15px; font-weight:600; color:var(--fg); white-space:nowrap; }
+.listen .transcript-pill { margin:0; padding:2px 2px 0; max-width:none; width:auto; min-height:22px; background:none; border:0; border-radius:0; text-align:left; font-size:15px; color:var(--fg2); white-space:normal; }
+.listen .transcript-pill.parsed { color:var(--fg); background:none; border:0; }
+.listen .mic-status { text-align:left; min-height:0; }
+
+/* 今日 */
+#screen-record .sets-section { padding:0; margin-top:22px; border-top:1px solid var(--border); padding-top:18px; }
+.sets-title { font-size:15px; font-weight:700; color:var(--fg); display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; text-transform:none; letter-spacing:0; flex:1; min-width:0; }
+.sets-header { align-items:center; }
+.reset-btn { white-space:nowrap; border:0; padding:8px 6px; margin-right:6px; color:var(--fg3); font-size:13px; }
+.today-vol { font-family:var(--num); font-size:22px; font-weight:600; }
+.today-meta { font-size:13px; font-weight:400; color:var(--fg2); }
+.set-val { font-family:var(--num); font-size:20px; font-weight:600; letter-spacing:.01em; }
+.set-time, .set-num, .set-group-meta { font-family:var(--sans); }
+#screen-record .finish-btn { width:100%; margin:22px 0 0; height:54px; border-radius:14px; background:transparent; border:1px solid var(--border2); color:var(--fg); font-size:16px; font-weight:600; box-shadow:none; }
+#screen-record .finish-count { width:auto; margin:10px 0 0; background:var(--surface); }
+
+/* 履歴 */
+.sess-day-num, .hs-v, .vol-big, .hero-number, .fin-vol, .fin-tile .v, .stat-tile-val { font-family:var(--num) !important; letter-spacing:0 !important; }
+.sess-vol { color:var(--fg2); font-family:var(--sans); }
+.sess-period { display:none; }
+.hist-tab.on { background:var(--chalk); color:#000; }
+
+/* 結果 */
+.finish { background:#000 !important; }
+.sess-today { margin-left:8px; font-size:12px; font-weight:600; color:#000; background:var(--chalk); padding:2px 7px; border-radius:5px; vertical-align:2px; }
+.fin-vol { font-size:112px !important; line-height:.9 !important; }
+.fin-vol small { margin-left:6px; }
+.fin-card .lab { font-family:var(--sans); font-size:13px; letter-spacing:0; color:var(--fg2); font-weight:600; }
+.fin-hero .lab { letter-spacing:0; }
+
+/* ナビ */
+.nav-item { font-size:11px; font-weight:600; }
+.nav-item.active { color:var(--fg); }
 </style>
 </head>
 <body>
@@ -748,66 +839,41 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
   <div class="screens-wrap">
 
     <!-- ═══ RECORD ═══ -->
-    <div class="screen active" id="screen-record" style="padding:8px 0 16px; align-items:center;">
+    <div class="screen active" id="screen-record">
 
-      <div class="hero-stat">
-        <div class="hero-label">今日の総重量</div>
-        <div>
-          <span class="hero-number" id="heroVol">0</span>
-          <span class="hero-unit">kg</span>
-        </div>
-        <div class="hero-meta" id="heroMeta">0 sets · 0 exercises</div>
-      </div>
+      <!-- いま：種目・最後のセット・前回・休憩。1m離れて一瞬見て分かることだけ -->
+      <section class="stage">
+        <button class="now-bar" id="nowBar" style="display:none" aria-label="種目を変更">
+          <span class="now-dot" id="nowDot"></span>
+          <span class="now-ex" id="nowEx"></span>
+          <span class="now-edit">変更</span>
+        </button>
+        <div class="now-sub" id="nowSub"></div>
+        <div class="stamp" id="stamp" aria-live="polite"></div>
+        <div class="prev-bar" id="prevBar"></div>
+        <div class="rest-bar" id="restBar"></div>
+      </section>
 
-      <div class="ring-zone">
-        <div class="ring-container">
-          <div class="ring-border" id="ringBorder"></div>
-          <div class="ring-pulse" id="rp1"></div>
-          <div class="ring-pulse d2" id="rp2"></div>
-          <div class="ring-pulse d3" id="rp3"></div>
-          <button class="mic-btn" id="micBtn" aria-label="録音開始/停止">
-            <!-- IDLE: set count display -->
-            <div class="ring-idle-view" id="ringIdleView">
-              <div class="ring-set-num" id="ringSetNum">0</div>
-              <div class="ring-set-label">SETS</div>
-              <div class="ring-last-ex" id="ringLastEx"></div>
-              <div class="ring-tap-hint" id="ringTapHint">タップして話す</div>
-            </div>
-            <!-- LIVE: waveform -->
-            <div class="ring-live-view" id="ringLiveView">
-              <div class="waveform" id="waveform">
-                <div class="bar" style="height:6px"></div>
-                <div class="bar" style="height:12px"></div>
-                <div class="bar" style="height:20px"></div>
-                <div class="bar" style="height:28px"></div>
-                <div class="bar" style="height:20px"></div>
-                <div class="bar" style="height:12px"></div>
-                <div class="bar" style="height:6px"></div>
-              </div>
-              <div class="mic-label" id="micLabel">記録中...</div>
-            </div>
-          </button>
-        </div>
-        <div class="transcript-pill" id="transcriptPill">小声でOK・自動で記録されます</div>
+      <!-- 聞いている状態。押すと開始・一時停止 -->
+      <div class="listen">
+        <button class="mic-btn" id="micBtn" aria-label="声で記録を開始・一時停止">
+          <span id="ringBorder" hidden></span><span id="rp1" hidden></span><span id="rp2" hidden></span><span id="rp3" hidden></span>
+          <span class="ring-idle-view" id="ringIdleView">
+            <span class="mic-glyph" aria-hidden="true"></span>
+            <span class="ring-tap-hint" id="ringTapHint">声で記録を始める</span>
+            <span id="ringSetNum" hidden>0</span><span id="ringLastEx" hidden></span>
+          </span>
+          <span class="ring-live-view" id="ringLiveView">
+            <span class="waveform" id="waveform"><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i></span>
+            <span class="mic-label" id="micLabel">聞いています</span>
+          </span>
+        </button>
+        <div class="transcript-pill" id="transcriptPill"></div>
         <div class="mic-status" id="micStatus"></div>
       </div>
 
-      <!-- いま何の種目として記録されるか。引き継ぎが効いていることを見せる -->
-      <button class="now-bar" id="nowBar" style="display:none">
-        <span class="now-dot" id="nowDot"></span>
-        <span class="now-ex" id="nowEx"></span>
-        <span class="now-sub" id="nowSub"></span>
-        <span class="now-edit">変更</span>
-      </button>
-
-      <!-- iOS Safari は「ホーム画面に追加」していないサイトの保存データを、
-           7日間開かないと消すことがある。記録が消える前に必ず案内する。 -->
-      <!-- 今の種目の前回の記録。「ラットプル前回どれくらいだっけ？」をその場で解決する -->
-      <div class="prev-bar" id="prevBar"></div>
-      <div class="rest-bar" id="restBar"></div>
       <!-- 「終了です」と言われた時の確認。数秒で終了、押せば続けられる -->
       <div class="finish-count" id="finishCount"><span id="finishCountTxt"></span><button id="finishCancel">続ける</button></div>
-      <button class="finish-btn" id="finishBtn" style="display:none">筋トレを終了して結果を見る</button>
 
       <!-- 他のアプリ（Spotify等）にマイクを止められた時に出す -->
       <div class="mic-blocked" id="micBlocked" style="display:none">
@@ -825,7 +891,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
       <div class="sets-section">
         <div class="sets-header">
-          <div class="sets-title">今日の記録</div>
+          <div class="sets-title">今日 <span class="today-vol"><span id="heroVol">0</span> kg</span> <span class="today-meta" id="heroMeta"></span></div>
           <button class="reset-btn" id="resetToday">リセット</button>
           <button class="add-btn" id="manualBtn" aria-label="手動で追加">+</button>
         </div>
@@ -833,6 +899,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
              書き換えで要素ごと消え、次回描画で参照が null になって落ちる。 -->
         <div class="sets-empty" id="setsEmpty">まだ記録なし<br><span style="font-size:12px;color:var(--fg3);">「ベンチプレス 80キロ 10回」<br>2セット目からは「10回」だけでOK<br>言い間違えたら「違う、8回」／「取り消し」</span></div>
         <div id="setsBody"></div>
+        <button class="finish-btn" id="finishBtn" style="display:none">筋トレを終了</button>
       </div>
 
     </div>
@@ -952,7 +1019,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
         <circle cx="12" cy="12" r="5.5"/>
         <circle cx="12" cy="12" r="9.5" stroke-opacity="0.35"/>
       </svg>
-      Record
+      記録
     </button>
     <button class="nav-item" data-tab="summary" id="nav-summary">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -961,14 +1028,14 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
         <rect x="3" y="14" width="7" height="7" rx="1"/>
         <path d="M14 17.5h7M17.5 14v7"/>
       </svg>
-      Summary
+      まとめ
     </button>
     <button class="nav-item" data-tab="history" id="nav-history">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9"/>
         <path d="M12 7v5l3.5 3.5"/>
       </svg>
-      History
+      履歴
     </button>
   </nav>
 
@@ -1185,7 +1252,7 @@ details.dev summary{font-size:13px;color:var(--fg3);cursor:pointer;margin:6px 0 
 
 <script>
 // ───── Constants ─────
-const BUILD = 35; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 36; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1612,10 +1679,33 @@ function renderNowBar() {
   document.getElementById('nowDot').style.background = g ? GROUPS[g].color : 'var(--fg3)';
   document.getElementById('nowEx').textContent = ex;
   document.getElementById('nowSub').textContent =
-    (def && def.time) ? '秒数で記録' :
-    (def && def.bw)   ? '自重・回数のみ' :
-    (w!=null)         ? w + 'kg で継続' : '重量を言ってください';
+    (def && def.time) ? '秒数で記録します' :
+    (def && def.bw)   ? '回数だけで記録します' :
+    (w!=null)         ? `回数だけ言えば ${w}kg で記録します` : '重さと回数を言ってください';
   renderPrevBar();
+}
+
+// ───── 最後のセット（記録画面の主役） ─────
+let stampN = -1;
+function renderStamp(sets){
+  const el = document.getElementById('stamp'); if (!el) return;
+  const ex = state.lastExercise;
+  const mine = ex ? sets.filter(x=>x.exercise===ex) : [];
+  const s = mine[mine.length-1];
+  if (!s) {
+    el.className = 'stamp empty';
+    el.innerHTML = ex ? `<span class="st-hint">1セット目を待っています</span>`
+                      : `<span class="st-hint">「ベンチプレス 60キロ 8回」<br>と言うだけで記録されます</span>`;
+    stampN = sets.length; return;
+  }
+  const n = mine.length;
+  const big = s.seconds!=null ? `<b>${s.seconds>=60&&s.seconds%60===0?s.seconds/60:s.seconds}</b><i>${s.seconds>=60&&s.seconds%60===0?'分':'秒'}</i>`
+            : s.weight!=null ? `<b>${s.weight}</b><i>kg</i><em>×</em><b>${s.reps??'?'}</b><i>回</i>`
+            : `<b>${s.reps??'?'}</b><i>回</i>`;
+  const hit = stampN >= 0 && sets.length > stampN;
+  el.className = 'stamp' + (hit ? ' hit' : '');
+  el.innerHTML = `<span class="st-n">${n}セット目</span><span class="st-v">${big}</span>`;
+  stampN = sets.length;
 }
 
 // ───── 前回の記録 ─────
@@ -1668,7 +1758,8 @@ function renderRecord() {
   const vol = sets.reduce((a,s)=>a+(s.weight||0)*(s.reps||0),0);
   const exs = new Set(sets.filter(s=>s.exercise).map(s=>s.exercise));
   document.getElementById('heroVol').textContent = vol.toLocaleString();
-  document.getElementById('heroMeta').textContent = `${sets.length}セット · ${exs.size}種目`;
+  document.getElementById('heroMeta').textContent = sets.length ? `${sets.length}セット　${exs.size}種目` : '';
+  renderStamp(sets);
   document.getElementById('finishBtn').style.display = sets.length ? '' : 'none';
 
   // Ring center: set count + last exercise
@@ -2044,7 +2135,9 @@ function renderHistory() {
     for (const d of days) { const t=new Date(d.ts), key=`${t.getFullYear()}年${t.getMonth()+1}月`; (byMonth[key]=byMonth[key]||[]).push(d); }
     html = Object.entries(byMonth).map(([month, list]) => `<div class="hist-month">${month}</div>` + list.map(d => {
       const t = new Date(d.ts), period = getTimePeriod(d.ts);
-      const name = d.name || `${t.getMonth()+1}/${t.getDate()} ${period}`;
+      // 回の名前は「何を鍛えた日か」（胸・背中）。日付は左に大きく出ているので繰り返さない
+      const gs = [...new Set(d.ex.map(g => { const mk = muscleOf(g.name); return mk && MUSCLES[mk] ? GROUPS[MUSCLES[mk].g].label : null; }).filter(Boolean))];
+      const name = gs.length ? gs.slice(0,3).join('・') : 'トレーニング';
       const open = histOpen.has('d'+d.k);
       const hm = x => { const q=new Date(x); return `${q.getHours()}:${String(q.getMinutes()).padStart(2,'0')}`; };
       const mins = Math.round((d.end-d.ts)/60000);
@@ -2054,7 +2147,7 @@ function renderHistory() {
         </div>`;
       return `<div class="sess-row${open?' open':''}" data-k="d${d.k}">
           <div class="sess-date"><div class="sess-day-num">${t.getDate()}</div><div class="sess-day-name">${DAY[t.getDay()]}</div></div>
-          <div class="sess-info"><div class="sess-name">${esc(name)}<span class="sess-period period-${period}">${d.isToday?'進行中':period}</span></div>
+          <div class="sess-info"><div class="sess-name">${esc(name)}${d.isToday?'<span class="sess-today">今日</span>':''}</div>
             <div class="sess-vol">${d.vol.toLocaleString()} kg${d.sets.length?` · ${d.sets.length}セット`:''}</div></div>
           <div class="sess-chev">›</div></div>${detail}`;
     }).join('')).join('');
@@ -3721,7 +3814,7 @@ function updateBars(freqData){
   const bars=document.querySelectorAll('.waveform .bar');
   bars.forEach((b,i)=>{
     const idx=Math.floor(i*freqData.length/bars.length);
-    b.style.height=(recState==='live'?Math.max(4,freqData[idx]/4):([6,12,20,28,20,12,6][i]))+'px';
+    b.style.height=(recState==='live'?Math.max(3,Math.min(44,(freqData[idx]||0)/5)):3)+'px';
   });
 }
 
@@ -4245,13 +4338,13 @@ function setUiLive(live){
   } else {
     idleView.style.display = 'flex';
     liveView.style.display = 'none';
-    setTranscript(cfg.micMode==='ptt' ? 'タップして話す' : 'タップで開始・あとは話すだけ', false);
+    setTranscript(cfg.micMode==='ptt' ? '押している間だけ聞きます' : '', false);
     updateBars([]);
   }
 
   const st = document.getElementById('micStatus');
   // ビルド番号を常時表示：実機が新旧どちらのコードを動かしているか一目で分かるようにする
-  st.textContent = (live ? '小声でOK・自動で記録しています' : '') + (cfg.debugMode==='on' ? `  [build ${BUILD}]` : '');
+  st.textContent = (cfg.debugMode==='on' ? `build ${BUILD}` : '');
   st.classList.toggle('live', live);
 }
 
@@ -4820,7 +4913,8 @@ function buildReport(){
   R.cmp = pickCompare(vol, cfg.compareTheme);
 
   // 見出し：過去との比較から
-  const past = state.sessions.filter(x => x.ts < t0 && x.vol > 0).slice(0, 5);
+  // 結果画面を開かなかった日も含め、実際に記録が残っている過去の回と比べる
+  const past = workoutDays().filter(d => !d.isToday && d.ts < t0 && d.vol > 0).slice(0, 5);
   const avg = past.length ? past.reduce((a,x)=>a+x.vol,0) / past.length : 0;
   const prs = [];
   const e1 = {};
@@ -4857,7 +4951,7 @@ function buildReport(){
     const lm = LANDMARKS.find(l => h < l[1]) || LANDMARKS[LANDMARKS.length-1];
     const pct = Math.round(h / lm[1] * 100);
     const phone = J / 47000;           // iPhone のバッテリー約13Wh ≒ 47kJ
-    R.cards.push({ id:'work', label:'WORK DONE',
+    R.cards.push({ id:'work', label:'仕事量',
       big: `${Math.round(J/1000)} kJ — ${body}kgの体を ${Math.round(h)}m 持ち上げる仕事`,
       txt: `${lm[0]}（${lm[1].toLocaleString()}m）の高さの ${pct}% にあたります。電力に直すと iPhone 約${(Math.round(phone*10)/10)}回分の充電量です。`,
       foot: `W = 質量 × 重力加速度 × 距離（バーの移動距離は部位ごとの概算）。人の筋肉の効率は約20〜25%なので、実際の消費エネルギーはこの4〜5倍${latestBodyKg() ? '' : '。体重は未入力のため70kgで計算'}。` });
@@ -4866,7 +4960,7 @@ function buildReport(){
   // 推定1RM（Epley式）
   const e1rows = Object.entries(e1).sort((a,b)=>b[1].v-a[1].v).slice(0,4);
   if (e1rows.length) {
-    R.cards.push({ id:'e1rm', label:'ESTIMATED 1RM',
+    R.cards.push({ id:'e1rm', label:'推定1RM',
       big: prs.length ? `${prs[0]} 推定1RM ${Math.round(e1[prs[0]].v*10)/10}kg（自己ベスト）` : `推定1RM 最高は ${e1rows[0][0]} ${Math.round(e1rows[0][1].v*10)/10}kg`,
       rows: e1rows.map(([ex,c]) => [ex, `${Math.round(c.v*10)/10}kg` + (c.prev ? `  <span class="${c.up?'up':''}">${c.v>=c.prev?'+':''}${Math.round((c.v-c.prev)*10)/10}</span>` : '  NEW')]),
       foot: '1RM＝1回だけ挙げられる最大重量。Epley式 1RM = 重量×(1+回数/30)。12回以内のセットから推定し、前回までの最高値との差を示します。' });
@@ -4884,7 +4978,7 @@ function buildReport(){
   const gs = Object.entries(byG).sort((a,b)=>b[1]-a[1]);
   if (gs.length) {
     const tot = gs.reduce((a,[,n])=>a+n,0), [g0, n0] = gs[0];
-    R.cards.push({ id:'focus', label:'FOCUS',
+    R.cards.push({ id:'focus', label:'今週の部位',
       big: `今日の主役は「${GROUPS[g0].label}」（全セットの ${Math.round(n0/tot*100)}%）`,
       rows: gs.slice(0,4).map(([g]) => [GROUPS[g].label, `直近7日 ${wk[g]}セット  <span class="${wk[g]>=10?'up':''}">${wk[g]>=10?'目安に到達':'あと'+(10-wk[g])+'セット'}</span>`]),
       foot: '研究のまとめ（メタ分析）では、1部位あたり週10セット前後を超えると筋肥大の効果が大きくなる傾向があります。個人差があるため目安です。' });
@@ -4896,7 +4990,7 @@ function buildReport(){
   if (todayGaps.length >= 3) {
     const m = median(todayGaps), hm = histGaps.length >= 5 ? median(histGaps) : null;
     const dens = durMin >= 5 ? Math.round(vol/durMin) : null;
-    R.cards.push({ id:'rest', label:'REST & DENSITY',
+    R.cards.push({ id:'rest', label:'休憩と密度',
       big: `セット間隔の中央値 ${fmtMS(m)}` + (hm ? `（いつもは ${fmtMS(hm)}）` : ''),
       txt: (hm ? (Math.abs(m-hm) < 10 ? 'いつも通りのペースでした。' : m < hm ? `いつもより ${Math.round(hm-m)}秒 短い、テンポの良い日でした。` : `いつもより ${Math.round(m-hm)}秒 長く、一本ずつ丁寧に追い込んだ日でした。`) : 'この記録があなたの基準になります。')
         + (dens ? ` トレーニング密度は ${dens.toLocaleString()} kg/分（時間あたりの生産性）。` : ''),
@@ -4908,14 +5002,14 @@ function buildReport(){
   const MILE = [1000,5000,10000,25000,50000,100000,250000,500000,1000000,5000000];
   const nextM = MILE.find(m => m > allVol);
   const cmpAll = pickCompare(allVol, cfg.compareTheme || R.cmp.theme);
-  R.cards.push({ id:'total', label:'LIFETIME',
+  R.cards.push({ id:'total', label:'これまでの合計',
     big: `通算 ${Math.round(allVol).toLocaleString()} kg — ${cmpAll.name} ${fmtRatio(cmpAll.ratio)}${cmpAll.c}分`,
     txt: nextM ? `次の節目 ${nextM.toLocaleString()}kg まで、あと ${Math.round(nextM-allVol).toLocaleString()}kg（今日のペースなら約${Math.max(1, Math.ceil((nextM-allVol)/Math.max(vol,1)))}回）。` : '' });
 
   // 継続
   const days = new Set(state.sets.filter(x=>x.ts >= Date.now()-28*86400000).map(x=>new Date(x.ts).toDateString()));
   if (days.size >= 2) {
-    R.cards.push({ id:'habit', label:'CONSISTENCY',
+    R.cards.push({ id:'habit', label:'続けた日',
       big: `直近28日で ${days.size}日トレーニング（週${(Math.round(days.size/4*10)/10)}回）`,
       txt: days.size >= 12 ? '週3回ペース。習慣化の領域です。' : days.size >= 8 ? '週2回ペース。ここに週1回足すと伸びが変わります。' : '回数より、途切れさせないことが大切です。' });
   }
@@ -4941,7 +5035,7 @@ function showFinish(R){
   const el = document.getElementById('finish'), inner = document.getElementById('finInner');
   const cm = R.cmp;
   inner.innerHTML = `
-    <div class="fin-eyebrow">WORKOUT COMPLETE</div><div class="fin-date">${R.dateStr}</div>
+    <div class="fin-date">${R.dateStr}</div>
     <div class="fin-head">${esc(R.head)}</div><div class="fin-sub">${esc(R.sub)}</div>
     <div class="fin-hero"><div class="lab">今日の総挙上量</div><div class="fin-vol"><span id="finVol" data-v="${Math.round(R.vol)}">0</span><small>kg</small></div>
       <div class="fin-eq">${R.vol > 0 ? `${esc(cm.name)} <em>${fmtRatio(cm.ratio)}${cm.c}分</em>` : '重量の記録はありませんでした'}</div>
@@ -5013,8 +5107,7 @@ async function buildFinishImage(R){
   const glow2=g.createRadialGradient(0,H*0.35,10,0,H*0.35,700); glow2.addColorStop(0,'rgba(123,92,255,0.28)'); glow2.addColorStop(1,'rgba(123,92,255,0)'); g.fillStyle=glow2; g.fillRect(0,0,W,H);
   const sans='-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif';
   const mono='"JetBrains Mono",ui-monospace,Menlo,monospace';
-  g.fillStyle='#4F7FFF'; g.font='500 30px '+mono; g.fillText('W O R K O U T   C O M P L E T E',90,120);
-  g.fillStyle='rgba(255,255,255,0.55)'; g.font='400 32px '+sans; g.fillText(R.dateStr,90,170);
+  g.fillStyle='rgba(243,241,236,0.6)'; g.font='500 34px '+sans; g.fillText(R.dateStr,90,150);
   g.fillStyle='#fff'; g.font='700 64px '+sans; let y=wrapJa(g,R.head,90,290,W-180,84,2);
   g.fillStyle='rgba(255,255,255,0.6)'; g.font='400 34px '+sans; y=wrapJa(g,R.sub,90,y+6,W-180,50,2);
   g.fillStyle='rgba(255,255,255,0.6)'; g.font='500 32px '+sans; g.fillText('今日の総挙上量',90,y+70);
