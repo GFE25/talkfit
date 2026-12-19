@@ -7,5 +7,5 @@ const www = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 
 fs.rmSync(www, { recursive: true, force: true });
 fs.mkdirSync(www, { recursive: true });
 for (const f of ['index.html', 'config.js', 'manifest.webmanifest']) fs.copyFileSync(path.join(root, f), path.join(www, f));
-for (const d of ['icons', 'legal']) fs.cpSync(path.join(root, d), path.join(www, d), { recursive: true });
+for (const d of ['icons', 'legal', 'fonts']) fs.cpSync(path.join(root, d), path.join(www, d), { recursive: true });
 console.log('copied web app →', www);

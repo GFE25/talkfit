@@ -16,10 +16,12 @@
 - `tests/learning.py`（精度・学習）、`tests/native.py`（アプリ版のJS側）、`tests/verify.py`（検証レポート）
 - `tests/finish.py`（結果画面・学習・種目の誤切り替え）、`tests/gym.py`（ジム検証の再発防止：復唱・軽めスタート・声で終了・前回・履歴）
 - `tests/capture.py`（ジムの騒音・金属音の中で、話し始めが欠けずに1発話1回だけ送られるか。偽マイク）
+- `docs/DESIGN.md` — 見た目の方針（Plate：記録画面は5つだけ、色・文字・言葉の決まり）
 - `docs/VALIDATION.md` — ローンチ前の実機検証の手順と合格ライン（アプリの「検証レポート」と同じ基準）
 
 ## 守ること
 
+- 見た目を変える時は `docs/DESIGN.md` に照らす。数字の書体は `fonts/` 同梱（Google Fonts に頼らない。アプリ版にもコピーされる）
 - 記録音（サウンドロゴ）は `docs/SOUND.md` の設計ルールで決めた。変えるときはこの表に照らす
 - 変更したら `index.html` の `const BUILD` を1つ上げ、`config.js?v=` も合わせる
   （iOS はキャッシュが強く、実機が新コードを読めたかをビルド番号で確認している）

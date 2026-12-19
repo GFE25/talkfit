@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['app-ios/**', 'index.html', 'config.js']
+    paths: ['app-ios/**', 'index.html', 'config.js', 'fonts/**']
 
 jobs:
   build:
