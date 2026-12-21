@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=37"></script>
+<script src="config.js?v=38"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1282,7 +1282,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 37; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 38; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2728,7 +2728,7 @@ function applyAlias(name) {
 function normalizeNumbers(t) {
   let s = t.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   // 「はっかい（8回）」は「発火」「8階」に化ける（2026-11-24「150キロ発火」）。重さの後なら回数として読む
-  s = s.replace(/((?:\d|キロ|きろ|kg|KG|㎏)\s*)(?:発火|はっかい|ハッカイ|8階|八階)/g, '$18回');
+  s = s.replace(/((?:\d|キロ|きろ|kg|KG|㎏)\s*)(?:発火|はっかい|ハッカイ|8階|八階|扱い|あつかい|半回|はんかい|発会)/g, '$18回');
   const kanji = {'〇':0,'零':0,'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9};
   // 「六十五」「十二」「二十」などの漢数字を数値化
   s = s.replace(/[〇零一二三四五六七八九十百]+/g, m => {
@@ -4230,8 +4230,8 @@ function isPromptEcho(text){
     const k = foldKana(strip(term));
     if (k.length >= 3 && f.includes(k)) hit++;
   }
-  // 語彙ヒントは読点で区切った並び。読点で終わる種目名は、ヒントの途中で切れた復唱
-  if (hit >= 1 && /[、,]\s*$/.test(t)) return true;
+  // 語彙ヒントは読点で区切った並び。読点で終わる種目名だけの言葉は、ヒントの途中で切れた復唱（人の発話は句点で終わる）
+  if (/[、,]\s*$/.test(t) && (hit >= 1 || (t.replace(/[、,\s]/g,'').length <= 20 && matchExercise(strip(t), speechContext())))) return true;
   return hit >= 3 || (hit >= 2 && /[、,]/.test(t));
 }
 // 復唱が続く＝騒がしくて、声の無い区間でも送信されている状態。この間は種目名だけでは切り替えない
@@ -4239,6 +4239,16 @@ const echoTimes = [];
 function echoNoisy(){ const now=Date.now(); while(echoTimes.length && now-echoTimes[0]>180000) echoTimes.shift(); return echoTimes.length >= 3; }
 // 「終了です」「終わります」「筋トレ終了」
 function isFinishIntent(text){
+  const raw = normalizeNumbers(String(text||''));
+  // 「終わります、筋トレ終了。」のように重ねて言った時は、区切った一部でも合図とみなす
+  const parts = raw.split(/[、。,.!！\s]+/).filter(Boolean);
+  if (parts.length > 1 && !/\d/.test(raw) && raw.length <= 24 && parts.some(x => isFinishIntent1(x))) return true;
+  if (isFinishIntent1(raw)) return true;
+  // 「筋トレ終了」は騒がしいと「インストール終了」などに化ける。短く「〜終了」で終わる言葉は終了の合図（4秒の確認つき）
+  const t = strip(raw);
+  return t.length >= 4 && t.length <= 10 && !/\d|セット|休憩/.test(t) && /(トレ|ール|レー)?(終了|しゅうりょう)(です|します)?$/.test(t) && /ト|レ|ル/.test(t);
+}
+function isFinishIntent1(text){
   const t = strip(normalizeNumbers(String(text||'')));
   if (!t || t.length > 16 || /\d/.test(t) || /セット/.test(t)) return false;
   return /^(今日は|きょうは|筋トレ|トレーニング|これで)?(を|は)?(終了|しゅうりょう|終わり|おわり|おしまい)(です|します|しました|にします|にしよう|でーす)$/.test(t)
@@ -4323,7 +4333,9 @@ async function processTranscript(text, meta){
       text = joined; merged = true; paceUpdate(true);
     }
   }
-  pendingPartial = null; clearTimeout(pendingTimer);
+  // つながらなかった時：新しい言葉に数字が無ければ（雑談・種目名）、待っている断片はそのまま残す
+  // （2026-12-21：「60キロ」のあとの「近い。」で、待っていた「60キロ」が消えた）
+  if (merged || !pendingPartial || /\d/.test(normalizeNumbers(text))) { pendingPartial = null; clearTimeout(pendingTimer); }
   setTranscript(text,false);
 
   // 重量はあるのに回数が無い＝言い終わる前に区切られた可能性が高い。記録せず続きを待つ
@@ -4411,11 +4423,9 @@ async function processTranscript(text, meta){
     // 騒がしい所では、声の無い区間でも認識エンジンが語彙ヒントの一語（腕立て伏せ 等）を返す。
     // 2026-11-09 のジムでは39分で312回、そのうち8回が種目を勝手に変えた（声の長さでは見分けられなかった）。
     // 復唱が続いている間は、種目名だけの発話では切り替えない（種目名＋数字なら記録と一緒に切り替わる）。
-    if(echoNoisy()){
-      logEvent('騒がしく復唱が続いているため、種目名だけでは切り替えない: '+parsed.exercise);
-      vsUtt(text, '騒がしいため切り替えず'); vsBump('switchIgnored');
-      return;
-    }
+    // 以前は騒がしい間は種目名だけでは切り替えなかったが、ヒントをいまの種目名だけにしてから
+    // 別の種目名が勝手に書き起こされることは無くなった。逆に本人の「ペックフライ」「デッドリフト」
+    // 「三頭筋いきます」を無視していた（2026-12-21：4件）。今は、ヒントそのものの復唱だけを捨てる（上）
     vsPush('switches', { t:Date.now(), from:state.lastExercise||'', to:parsed.exercise, x:text.slice(0,30), v:meta.voicedMs!=null?Math.round(meta.voicedMs):null }, 30);
     vsUtt(text, '種目を切り替え');
     state.lastExercise=parsed.exercise; saveState();
@@ -4663,7 +4673,7 @@ function startTalking(){
 // タップは要らない。音楽が鳴っていても関係ない。声かどうかの判定をしないので、
 // 「音楽と声を音量で見分ける」という不可能な前提が消える。
 // ───── ハンズフリー（PCM方式）：途切れなく聞き、声の区間だけを送る ─────
-let pcmAuto = false, pcmRing = [], pcmRingLen = 0, pcmSeg = null;
+let pcmAuto = false, pcmRing = [], pcmRingLen = 0, pcmSeg = null, lastVoiceSegAt = 0;
 const PCM_PREROLL_SEC = 0.6;   // 声と判定される前の音も入れる（語頭の子音は小さく、判定より先に始まっている）
 const PCM_VOICED_MIN_MS = 300; // 声と呼べる長さ。金属音は響きを含めても3フレーム（0.28秒）まで。12/15 に4フレーム（0.34秒）の区間を61回捨てていた（「フライ」など短い発話かもしれない）ので、4フレームからは送る。
                                // 物音が送られても、返るのはヒント（いまの種目名）の復唱で、上で捨てる
@@ -4704,11 +4714,16 @@ function pcmFinish(reason){
   const keep = Math.ceil(sr * PCM_PREROLL_SEC / 4096) + 1;
   pcmRing = g.frames.slice(-keep); pcmRingLen = pcmRing.reduce((a,f)=>a+f.length,0);
   chunkStartAt = Date.now();
-  if (g.voicedMs < PCM_VOICED_MIN_MS) {
+  // 「16キロ」のあとに少し間をあけて言った「10回」は短く、物音として捨てていた（2026-12-21：回数が来ず7件）。
+  // 回数を待っている間と、直前の声から2秒以内は、短くても声として送る
+  const awaiting = (pendingPartial && Date.now() - pendingPartial.at < PARTIAL_HOLD_MS) || (Date.now() - lastVoiceSegAt < 2000);
+  const minMs = awaiting ? frameMsOf(sr) * 1.5 : PCM_VOICED_MIN_MS;
+  if (g.voicedMs < minMs) {
     // 一瞬の物音。送ってもエンジンが何かを書き起こすだけ（架空のセットや種目の切り替えの元）
     if (g.peak >= cfg.volThr && g.voicedMs >= frameMsOf(sr)*2) vsDrop('声が短く物音扱い', Math.round(g.voicedMs)+'ms');
     return;
   }
+  if (g.voicedMs >= PCM_VOICED_MIN_MS) lastVoiceSegAt = g.lastVoiceAt;
   const cutAt = Date.now();
   if (reason === '発話終了' || reason === '上限') setTranscript('認識中…', false);
   // 話し終わりの後の待ち時間（無音）は送らない。0.25秒だけ残す。送る量と認識の時間が減る

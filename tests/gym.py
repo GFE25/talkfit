@@ -57,13 +57,15 @@ with sync_playwright() as p:
     print('勝手な種目切り替え（ジムで復唱が続く時）')
     seed(pg, hist)
     say(pg, 'ラットプルダウン40キロ15回')
-    for _ in range(3): say(pg, '筋トレの記録。', {'voicedMs': 3000})
-    say(pg, '腕立て伏せ', {'voicedMs': 5803})
-    check('復唱が続く間は、種目名だけで切り替えない', pg.evaluate('state.lastExercise') == 'ラットプルダウン', pg.evaluate('state.lastExercise'))
+    for _ in range(3): say(pg, 'ラットプルダウン。', {'voicedMs': 3000, 'prompt': 'ラットプルダウン。'})
+    check('渡したヒント（いまの種目名）の復唱は捨てる', pg.evaluate('state.lastExercise') == 'ラットプルダウン')
     say(pg, 'ペックデックフライ、', {'voicedMs': 7680})
     check('読点で終わる種目名は語彙ヒントの復唱として捨てる', pg.evaluate('state.lastExercise') == 'ラットプルダウン')
     say(pg, '50キロ10回')
     check('次の「50キロ10回」はラットプルダウンで記録', last(pg) == ['ラットプルダウン', 50, 10], last(pg))
+    # 12/21：騒がしい間も、本人が言った別の種目名では切り替える（以前は「騒がしいため切り替えず」で4件無視していた）
+    say(pg, 'ペックフライ。', {'voicedMs': 900, 'prompt': 'ラットプルダウン。'})
+    check('騒がしくても、言われた種目名で切り替える', pg.evaluate('state.lastExercise') == 'ペックデックフライ', pg.evaluate('state.lastExercise'))
     say(pg, 'デッドリフト60キロ10回')
     check('種目名＋数字なら騒がしくても切り替わる', last(pg)[0] == 'デッドリフト' and pg.evaluate('state.lastExercise') == 'デッドリフト')
 
@@ -187,6 +189,28 @@ with sync_playwright() as p:
     check('「体幹1分」はプランク', last(pg)[0] == 'プランク', last(pg))
     pg.evaluate("processTranscript('トライセプスプレスダウン。', {prompt:'トライセプスプレスダウン。', voicedMs:6800})"); pg.wait_for_timeout(80)
     check('渡したヒント（前の種目名）がそのまま返っても種目を戻さない', pg.evaluate('state.lastExercise') == 'プランク', pg.evaluate('state.lastExercise'))
+
+    print('12/21 のジム検証から')
+    seed(pg, hist)
+    say(pg, 'アームカール16キロ10回')
+    say(pg, '16キロ。')
+    check('「16キロ。」は回数を待つ', pg.evaluate('!!pendingPartial'))
+    say(pg, '近い。')
+    check('雑談が来ても、待っている「16キロ」は消さない', pg.evaluate('!!pendingPartial'))
+    say(pg, '10回。')
+    check('「10回。」が来たら16kg×10回で記録', last(pg) == ['アームカール', 16, 10], last(pg))
+    for t_ in ['80キロ扱い。', '80キロ半回。']:
+        say(pg, 'ラットプルダウン' + t_.replace('80', '60'))
+        check(f'「{t_}」は8回', last(pg)[1:] == [60, 8], last(pg))
+    say(pg, 'ベンチプレス60キロ8回')
+    for t_ in ['終わります、筋トレ終了。', 'インストール終了。', '筋トレ終了です']:
+        check(f'「{t_}」は終了の合図', pg.evaluate(f"isFinishIntent({json.dumps(t_, ensure_ascii=False)})"))
+    for t_ in ['セット終了', '休憩終了', '終了', '80キロ10回で終了']:
+        check(f'「{t_}」は終了しない', not pg.evaluate(f"isFinishIntent({json.dumps(t_, ensure_ascii=False)})"))
+    # 回数を待っている間は、短い声（0.17秒）も物音扱いで捨てない
+    pg.evaluate("pendingPartial={text:'16キロ',at:Date.now()}")
+    check('回数待ちの間は短い声も送る（下限を下げる）', pg.evaluate("(()=>{const sr=48000; const awaiting=(pendingPartial&&Date.now()-pendingPartial.at<PARTIAL_HOLD_MS); return awaiting && frameMsOf(sr)*1.5 < 171})()"))
+    pg.evaluate("pendingPartial=null")
 
     print('筋トレ中に前回の記録')
     seed(pg, hist)
