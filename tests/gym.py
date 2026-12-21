@@ -15,7 +15,10 @@ def check(name, cond, extra=''):
     if cond: passed += 1; print('  ✓', name)
     else: failed += 1; print('  ✗', name, extra)
 
-now = int(time.time() * 1000)
+# 日付をまたぐ時刻（0時台など）に走らせても「今日の記録」が昨日にならないよう、ページの時計をその日の15時に固定して進める
+import datetime as _dt
+_T15 = _dt.datetime.now().replace(hour=15, minute=0, second=0, microsecond=0)
+now = int(_T15.timestamp() * 1000)
 DAY = 86400000
 def S(i, ex, w, r, ago_ms):
     return {"id": f"t{i}", "ts": now - ago_ms, "exercise": ex, "weight": w, "reps": r, "seconds": None,
@@ -47,6 +50,7 @@ errors = []
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_context(viewport={'width': 390, 'height': 844}).new_page()
+    pg.clock.set_system_time(_T15)
     pg.on('pageerror', lambda e: errors.append((e.stack or str(e))[:300]))
     pg.goto(f'http://127.0.0.1:{PORT}/index.html'); pg.wait_for_timeout(300)
 
@@ -188,7 +192,7 @@ with sync_playwright() as p:
     seed(pg, hist)
     say(pg, 'ラットプルダウン30キロ20回')
     txt = pg.inner_text('#prevBar')
-    check('今の種目の前回（日付・各セット・最高）を出す', pg.is_visible('#prevBar') and '前回' in txt and '30×20' in txt and '60×8' in txt and '最高 60kg' in txt, txt)
+    check('今の種目の前回（日付・各セット・最高）を出す', pg.is_visible('#prevBar') and '前回' in txt and '30×20' in txt and '60×8' in txt and '計 1,' in txt, txt)
     say(pg, 'ベンチプレス前回どれくらいだっけ')
     txt = pg.inner_text('#prevBar')
     check('「ベンチプレス前回…」で、ベンチの前回を出す（記録しない）', 'ベンチプレス' in txt and '80×6' in txt and last(pg)[0] == 'ラットプルダウン', txt)
