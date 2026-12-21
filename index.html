@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=36"></script>
+<script src="config.js?v=37"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -774,6 +774,33 @@ body { font-variant-numeric: tabular-nums; }
 .listen .transcript-pill.parsed { color:var(--fg); background:none; border:0; }
 .listen .mic-status { text-align:left; min-height:0; }
 
+/* コーチ */
+.coach { margin: 14px 0 0; display:flex; flex-direction:column; gap:10px; }
+.co-k { font-size:13px; color:var(--fg2); }
+.co-v { font-size:20px; font-weight:700; margin-top:2px; }
+.co-next { display:flex; align-items:center; gap:12px; padding:14px 16px; border-radius:14px; background:var(--surface); }
+.co-next > div { flex:1; min-width:0; }
+.co-go { height:44px; padding:0 18px; border-radius:12px; background:var(--chalk); color:#000; font-size:15px; font-weight:700; flex-shrink:0; }
+.co-plan { padding:6px 0 0; }
+.co-h { display:flex; align-items:baseline; font-size:13px; color:var(--fg2); margin-bottom:4px; }
+.co-h .co-r { margin-left:auto; }
+.co-item { display:flex; align-items:center; gap:10px; width:100%; min-height:44px; padding:6px 0; border-bottom:1px solid var(--border); text-align:left; color:var(--fg); }
+.co-item .co-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.co-item .co-name { flex:1; font-size:15px; font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.co-item .co-t { font-family:var(--num); font-size:17px; font-weight:600; color:var(--fg2); }
+.co-item .co-s { font-family:var(--num); font-size:17px; font-weight:600; width:38px; text-align:right; }
+.co-item.cur .co-name { color:var(--fg); } .co-item.cur { box-shadow: inset 3px 0 0 var(--chalk); padding-left:10px; }
+.co-item.fin { opacity:.4; }
+.co-link { font-size:13px; color:var(--fg2); padding:10px 0; }
+.co-ask { padding:14px 16px; border-radius:14px; background:var(--surface); }
+.co-mins { display:flex; gap:8px; margin-top:10px; }
+.co-mins button { flex:1; height:44px; border-radius:12px; background:var(--surface2); color:var(--fg); font-family:var(--num); font-size:20px; font-weight:600; }
+.co-tip { font-size:12px; color:var(--fg3); margin-top:8px; }
+.co-ins { padding:12px 16px; border-radius:14px; border:1px solid var(--border2); }
+.co-txt { font-size:14px; line-height:1.6; }
+.co-acts { display:flex; gap:14px; align-items:center; margin-top:6px; }
+.co-acts button:not(.co-link) { height:36px; padding:0 14px; border-radius:10px; background:var(--chalk); color:#000; font-size:13px; font-weight:700; }
+
 /* 今日 */
 #screen-record .sets-section { padding:0; margin-top:22px; border-top:1px solid var(--border); padding-top:18px; }
 .sets-title { font-size:15px; font-weight:700; color:var(--fg); display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; text-transform:none; letter-spacing:0; flex:1; min-width:0; }
@@ -871,6 +898,9 @@ body { font-variant-numeric: tabular-nums; }
         <div class="transcript-pill" id="transcriptPill"></div>
         <div class="mic-status" id="micStatus"></div>
       </div>
+
+      <!-- コーチ：次の種目・今日のプラン・気づき。使うほどその人に合っていく -->
+      <section class="coach" id="coachBox"></section>
 
       <!-- 「終了です」と言われた時の確認。数秒で終了、押せば続けられる -->
       <div class="finish-count" id="finishCount"><span id="finishCountTxt"></span><button id="finishCancel">続ける</button></div>
@@ -1252,7 +1282,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 36; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 37; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1677,13 +1707,210 @@ function renderNowBar() {
   const w  = (state.lastWeightBy||{})[ex];
   bar.style.display = 'flex';
   document.getElementById('nowDot').style.background = g ? GROUPS[g].color : 'var(--fg3)';
-  document.getElementById('nowEx').textContent = ex;
-  document.getElementById('nowSub').textContent =
-    (def && def.time) ? '秒数で記録します' :
-    (def && def.bw)   ? '回数だけで記録します' :
-    (w!=null)         ? `回数だけ言えば ${w}kg で記録します` : '重さと回数を言ってください';
+  document.getElementById('nowEx').textContent = exName(ex);
+  const pr = curProgress(), ce = coachProfile().ex[ex];
+  // 1行に収める：何を言えばいいか＋いつものセット数に対してあと何セットか
+  const tgt = pr && !pr.done && ce ? nextTarget(ex) : null;
+  const base = tgt ? (tgt.up ? `今日は ${tgt.w}kg に挑戦` : `前回の最高 ${fmtTarget(tgt)}`) :
+    (def && def.time) ? '秒数を言ってください' :
+    (def && def.bw)   ? '回数だけでOK' :
+    (w!=null)         ? `回数だけで ${w}kg` : '重さと回数を言ってください';
+  const habit = pr && pr.goal ? (pr.done < pr.goal ? `・あと${pr.goal - pr.done}セット` : `・いつもの${pr.goal}セット完了`) : '';
+  document.getElementById('nowSub').textContent = base + habit;
   renderPrevBar();
 }
+
+// ═════ コーチ：履歴から、その人のやり方を学ぶ ═════
+// 何も設定させない。記録が増えるほど、いつもの重さ・セット数・順番・休憩・呼び方がわかり、
+// 「あと1セット」「次はラットプル？」「今日は45分ならこのメニュー」と先回りする。
+const DAY_MS = 86400000;
+function exName(ex){ return (ex && learnStore().display[ex]) || ex || ''; }
+function groupOf(ex){ const mk = muscleOf(ex); return mk && MUSCLES[mk] ? MUSCLES[mk].g : null; }
+let _coach = null, _coachKey = '';
+function coachProfile(){
+  const t0 = new Date().setHours(0,0,0,0);
+  const key = state.sets.length + ':' + t0;
+  if (_coach && _coachKey === key) return _coach;
+  const days = new Map();
+  for (const x of state.sets) if (x.exercise && x.ts < t0) { const k = dayKeyOf(x.ts); if (!days.has(k)) days.set(k, []); days.get(k).push(x); }
+  const ex = {}, next = {}, groupLast = {};
+  for (const list of days.values()) {
+    list.sort((a,b)=>a.ts-b.ts);
+    const order = [];
+    for (const x of list) if (order[order.length-1] !== x.exercise) order.push(x.exercise);
+    order.forEach((name, i) => {
+      const mine = list.filter(x=>x.exercise===name);
+      const e = ex[name] = ex[name] || { name, days:[] };
+      const ws = mine.map(x=>x.weight).filter(w=>w>0);
+      const top = ws.length ? Math.max(...ws) : null;
+      const topSet = top!=null ? mine.filter(x=>x.weight===top).sort((a,b)=>(b.reps||0)-(a.reps||0))[0] : mine[mine.length-1];
+      e.days.push({ ts: mine[0].ts, sets: mine, n: mine.length, first: ws[0] ?? null, top, topReps: topSet ? topSet.reps : null,
+                    vol: mine.reduce((a,x)=>a+(x.weight||0)*(x.reps||0),0), pos: order.length>1 ? i/(order.length-1) : 0 });
+      if (i+1 < order.length) { next[name] = next[name] || {}; next[name][order[i+1]] = (next[name][order[i+1]]||0) + 1; }
+      const g = groupOf(name); if (g) groupLast[g] = Math.max(groupLast[g]||0, mine[mine.length-1].ts);
+    });
+  }
+  for (const e of Object.values(ex)) {
+    e.days.sort((a,b)=>a.ts-b.ts);
+    e.n = e.days.length;
+    e.sets = Math.max(1, Math.round(median(e.days.map(d=>d.n))));        // いつものセット数
+    e.firstW = median(e.days.map(d=>d.first).filter(w=>w!=null)) || null;  // いつもの1セット目
+    e.topW = median(e.days.map(d=>d.top).filter(w=>w!=null)) || null;      // いつもの最高
+    e.pos = median(e.days.map(d=>d.pos));                                    // その日の中のいつもの位置（0=最初）
+    e.last = e.days[e.days.length-1];
+    e.g = groupOf(e.name);
+  }
+  _coach = { ex, next, groupLast, nDays: days.size }; _coachKey = key;
+  return _coach;
+}
+// 次のセットの目安：前回の一番重いセット。同じ重さを2回続けて8回以上できていたら、少しだけ上げる
+function nextTarget(name){
+  const e = coachProfile().ex[name]; if (!e || !e.last) return null;
+  const L = e.last, P = e.days[e.days.length-2];
+  if (L.top == null) return L.topReps ? { reps: L.topReps } : null;
+  const step = L.top >= 40 ? 2.5 : 1;
+  if (P && P.top === L.top && (L.topReps||0) >= 8 && (P.topReps||0) >= 8) return { w: L.top + step, reps: Math.max(5, L.topReps - 2), up: true };
+  return { w: L.top, reps: L.topReps };
+}
+function fmtTarget(t){ return !t ? '' : t.w != null ? `${t.w}kg×${t.reps ?? '?'}` : `${t.reps}回`; }
+function estMinutes(name){
+  const e = coachProfile().ex[name]; const sets = e ? e.sets : 3;
+  return Math.max(4, Math.round(sets * (40 + (usualRest(name) || 90)) / 60));
+}
+// 今日のメニュー：最近やっていない部位を優先し、いつもの順番に並べ、持ち時間に収める
+function buildPlan(minutes){
+  const C = coachProfile(), now = Date.now();
+  // やった回数は平方根で効かせる（脚の日が少ない人でも、脚が空いていれば選ばれる）。60日以上やっていない種目は外す
+  const pool = Object.values(C.ex).filter(e => now - e.last.ts < 60 * DAY_MS);
+  const score = e => Math.sqrt(e.n) * (1 + Math.min(10, (now - (C.groupLast[e.g] || 0)) / DAY_MS) / 2);
+  const left = pool.slice().sort((a,b)=>score(b)-score(a));
+  const pick = [], groups = {}; let used = 0;
+  while (left.length) {
+    // 同じ部位ばかりにならないよう、選んだ部位の種目は少し下げる
+    left.sort((a,b)=>score(b)/(1+(groups[b.g]||0)*0.6) - score(a)/(1+(groups[a.g]||0)*0.6));
+    const e = left.shift(), m = estMinutes(e.name);
+    if (used + m > minutes * 1.1) continue;
+    pick.push(e); used += m; groups[e.g] = (groups[e.g]||0) + 1;
+  }
+  pick.sort((a,b)=>a.pos-b.pos);
+  return { day: dayKeyOf(now), minutes, at: now,
+    items: pick.map(e => ({ ex: e.name, sets: e.sets, target: nextTarget(e.name), min: estMinutes(e.name) })) };
+}
+function todayPlan(){ const p = state.plan; return p && p.day === dayKeyOf(Date.now()) ? p : null; }
+function setPlan(minutes){
+  if (coachProfile().nDays < 1) { toast('記録が1回分たまると、メニューを提案できます', 'bad'); return false; }
+  state.plan = buildPlan(minutes); saveState(); renderCoach();
+  setTranscript(`${minutes}分のメニューを組みました`, true);
+  return true;
+}
+// 次にやる種目：プランがあればプランの次、なければふだんこの種目の次にやるもの
+function nextSuggestion(){
+  const cur = state.lastExercise, today = todaySets();
+  const doneN = ex => today.filter(x=>x.exercise===ex).length;
+  const plan = todayPlan();
+  if (plan) { const it = plan.items.find(i => i.ex !== cur && doneN(i.ex) < i.sets); if (it) return it.ex; }
+  const nx = cur && coachProfile().next[cur];
+  if (nx) { const c = Object.entries(nx).filter(([ex]) => !doneN(ex)).sort((a,b)=>b[1]-a[1])[0]; if (c) return c[0]; }
+  return null;
+}
+// いまの種目の進み具合（いつものセット数に対して）
+function curProgress(){
+  const cur = state.lastExercise; if (!cur) return null;
+  const e = coachProfile().ex[cur], plan = todayPlan(), it = plan && plan.items.find(i=>i.ex===cur);
+  const goal = it ? it.sets : e ? e.sets : null;
+  return { done: todaySets().filter(x=>x.exercise===cur).length, goal };
+}
+// 気づき：その人の記録から言えること（最大2つ。「このまま」で以後出さない）
+function coachInsights(){
+  const C = coachProfile(), L = learnStore(), out = [], now = Date.now();
+  // 最近やっていない部位
+  const gs = Object.entries(C.groupLast).filter(([g,t]) => (now - t) / DAY_MS >= 7).sort((a,b)=>a[1]-b[1]);
+  const inPlan = new Set(((todayPlan()||{}).items||[]).map(i=>groupOf(i.ex)));
+  for (const [g, t] of gs) {
+    if (inPlan.has(g)) continue;   // もうメニューに入っている
+    const e = Object.values(C.ex).filter(x=>x.g===g).sort((a,b)=>b.n-a.n)[0];
+    const id = 'gap:' + g + ':' + dayKeyOf(t);
+    if (e && !L.dismiss[id]) { out.push({ id, kind:'gap', ex:e.name, text:`${GROUPS[g].label}を${Math.floor((now-t)/DAY_MS)}日やっていません。今日は${exName(e.name)}を入れますか？`, act:'メニューに入れる' }); break; }
+  }
+  // 伸び：同じ重さで2回続けて8回以上
+  for (const e of Object.values(C.ex)) {
+    const t = nextTarget(e.name), id = 'up:' + e.name + ':' + (t && t.w);
+    if (t && t.up && !L.dismiss[id]) { out.push({ id, kind:'up', ex:e.name, text:`${exName(e.name)}は${e.last.top}kgで2回続けて8回以上。次は${t.w}kgに上げどきです。` }); break; }
+  }
+  // 呼び方：いつも別の名前で呼んでいる種目は、表示もその名前に
+  const said = {};
+  for (const h of heardProfile()) if (h.n >= 4 && h.raw.length < h.ex.length && !L.display[h.ex]) said[h.ex] = said[h.ex] && said[h.ex].n >= h.n ? said[h.ex] : h;
+  for (const [ex, h] of Object.entries(said)) {
+    const id = 'name:' + ex + ':' + h.raw;
+    if (!L.dismiss[id]) { out.push({ id, kind:'name', ex, raw:h.raw, text:`${ex}を、いつも「${h.raw}」と呼んでいます。表示も「${h.raw}」にしますか？`, act:'そうする' }); break; }
+  }
+  return out.slice(0, 2);
+}
+function coachAct(id){
+  const it = coachInsights().find(x=>x.id===id); if (!it) return;
+  if (it.kind === 'name') { learnStore().display[it.ex] = it.raw; toast(`表示を「${it.raw}」にしました`, 'good'); }
+  if (it.kind === 'gap') {
+    const p = todayPlan() || (state.plan = { day: dayKeyOf(Date.now()), minutes: 0, at: Date.now(), items: [] });
+    if (!p.items.some(i=>i.ex===it.ex)) p.items.push({ ex: it.ex, sets: (coachProfile().ex[it.ex]||{}).sets || 3, target: nextTarget(it.ex), min: estMinutes(it.ex) });
+  }
+  learnStore().dismiss[id] = true; saveState(); render();
+}
+function coachDismiss(id){ learnStore().dismiss[id] = true; saveState(); renderCoach(); }
+function goNext(ex){
+  if (!ex) return;
+  state.lastExercise = ex; saveState(); render();
+  setTranscript(`次は ${exName(ex)}`, true);
+}
+function renderCoach(){
+  const box = document.getElementById('coachBox'); if (!box) return;
+  const today = todaySets(), plan = todayPlan(), C = coachProfile();
+  let html = '';
+  // ① いつものセット数に届いたら、次の種目を出す
+  const pr = curProgress(), nx = nextSuggestion();
+  if (pr && pr.goal && pr.done >= pr.goal && nx) {
+    const t = nextTarget(nx);
+    html += `<div class="co-next"><div><div class="co-k">いつもの${pr.goal}セットが終わりました</div>
+      <div class="co-v">次は ${esc(exName(nx))}</div>${t ? `<div class="co-k">${esc(fmtTarget(t))}から</div>` : ''}</div>
+      <button class="co-go" data-next="${esc(nx)}">次へ</button></div>`;
+  }
+  // ② 今日のプラン
+  if (plan && plan.items.length) {
+    const doneN = ex => today.filter(x=>x.exercise===ex).length;
+    const leftMin = plan.items.reduce((a,i)=>a + (doneN(i.ex) >= i.sets ? 0 : Math.round(i.min * (1 - doneN(i.ex)/i.sets))), 0);
+    html += `<div class="co-plan"><div class="co-h"><span>今日のメニュー${plan.minutes?`（${plan.minutes}分）`:''}</span><span class="co-r">残り約${leftMin}分</span></div>`
+      + plan.items.map(i => {
+          const d = doneN(i.ex), cur = i.ex === state.lastExercise, fin = d >= i.sets;
+          return `<button class="co-item${cur?' cur':''}${fin?' fin':''}" data-next="${esc(i.ex)}">
+            <span class="co-dot" style="background:${i.ex && groupOf(i.ex) ? GROUPS[groupOf(i.ex)].color : 'var(--fg3)'}"></span>
+            <span class="co-name">${esc(exName(i.ex))}</span>
+            <span class="co-t">${i.target ? esc(fmtTarget(i.target)) : ''}</span>
+            <span class="co-s">${d}/${i.sets}</span></button>`;
+        }).join('') + `<button class="co-link" id="coRebuild">作り直す</button></div>`;
+  } else if (!today.length && C.nDays >= 1) {
+    // ③ 始める前：持ち時間を聞いてメニューを出す
+    html += `<div class="co-ask"><div class="co-k">今日は何分ありますか？ メニューを組みます</div>
+      <div class="co-mins">${[30,45,60,90].map(m=>`<button data-min="${m}">${m}分</button>`).join('')}</div>
+      <div class="co-tip">声でも「今日は60分」でOK</div></div>`;
+  }
+  // ④ 気づき（始める前だけ。筋トレ中は邪魔をしない）
+  if (!today.length) for (const it of coachInsights())
+    html += `<div class="co-ins"><div class="co-txt">${esc(it.text)}</div><div class="co-acts">${it.act?`<button data-act="${esc(it.id)}">${esc(it.act)}</button>`:''}<button class="co-link" data-dis="${esc(it.id)}">${it.act?'このまま':'OK'}</button></div></div>`;
+  box.innerHTML = html;
+  box.style.display = html ? '' : 'none';
+  box.querySelectorAll('[data-next]').forEach(b => b.onclick = () => goNext(b.dataset.next));
+  box.querySelectorAll('[data-min]').forEach(b => b.onclick = () => setPlan(+b.dataset.min));
+  box.querySelectorAll('[data-act]').forEach(b => b.onclick = () => coachAct(b.dataset.act));
+  box.querySelectorAll('[data-dis]').forEach(b => b.onclick = () => coachDismiss(b.dataset.dis));
+  const rb = document.getElementById('coRebuild');
+  if (rb) rb.onclick = () => { const m = (todayPlan()||{}).minutes || 60; state.plan = null; saveState(); if (today.length) setPlan(m); else renderCoach(); };
+}
+// 声：「今日は60分」「次」
+function planIntent(text){
+  const t = strip(normalizeNumbers(String(text||'')));
+  const m = t.match(/^(?:今日は|きょうは|今日|時間は|あと)?(\d{2,3})分(?:くらい|ぐらい|ほど)?(?:で|です|しかない|しかありません|あります|コース|の(?:メニュー|プラン))?(?:お願いします)?$/);
+  if (!m) return null; const n = +m[1]; return n >= 15 && n <= 180 ? n : null;
+}
+function isNextIntent(text){ return /^(次|つぎ)(の種目|のメニュー)?(に)?(行きます|いきます|行こう|いこう|は|へ|お願いします)?$/.test(strip(String(text||''))); }
 
 // ───── 最後のセット（記録画面の主役） ─────
 let stampN = -1;
@@ -1734,8 +1961,10 @@ function renderPrevBar(){
     return;
   }
   const maxW = Math.max(0, ...P.sets.map(s=>s.weight||0));
+  const pv = P.sets.reduce((a,x)=>a+(x.weight||0)*(x.reps||0),0);
+  const tv = todaySets().filter(x=>x.exercise===ex).reduce((a,x)=>a+(x.weight||0)*(x.reps||0),0);
   bar.style.display = 'block';
-  bar.innerHTML = `<div class="pb-h"><span>前回 ${fmtDay(P.ts)}${P.days>0?`・${P.days}日前`:''}</span>${pinOk?`<b>${esc(ex)}</b>`:''}<span class="r">${P.best?`最高 ${P.best}kg`:''}</span></div>`
+  bar.innerHTML = `<div class="pb-h">${pinOk?`<b>${esc(exName(ex))}</b>`:''}<span>前回（${P.days>0?`${P.days}日前`:fmtDay(P.ts)}）${pv?`計 ${pv.toLocaleString()}kg`:''}</span><span class="r">${tv?`今日 ${tv.toLocaleString()}kg`:''}</span></div>`
     + `<div class="sd-sets">${P.sets.map(s=>`<span class="sd-set${maxW&&s.weight===maxW?' best':''}">${esc(setChip(s))}</span>`).join('')}</div>`;
 }
 function showPrevFor(ex){
@@ -1768,6 +1997,7 @@ function renderRecord() {
   document.getElementById('ringLastEx').textContent = lastEx;
 
   renderNowBar();
+  renderCoach();
 
   const body = document.getElementById('setsBody');
   const empty = document.getElementById('setsEmpty');
@@ -1804,7 +2034,7 @@ function renderRecord() {
     return `<div class="set-group">
       <div class="set-group-head">
         <span class="set-group-dot" style="background:${color}"></span>
-        <span class="set-group-name">${esc(g.key)}</span>
+        <span class="set-group-name">${esc(exName(g.key))}</span>
         <span class="set-group-meta">${g.items.length}セット${gvol?' · '+gvol.toLocaleString()+'kg':''}</span>
       </div>
       ${rows}
@@ -2644,6 +2874,8 @@ function learnStore(){
   state.learn.numFix = state.learn.numFix || {};   // 聞こえた重量 → 正しい重量
   state.learn.noFix  = state.learn.noFix  || {};   // 自動補正が外れた組み合わせ（以後は直さない）
   state.learn.insight = state.learn.insight || { hide:{}, like:{} };   // 結果画面のカードの好み
+  state.learn.display = state.learn.display || {};   // 種目の表示名（本人の呼び方）
+  state.learn.dismiss = state.learn.dismiss || {};   // 「このまま」と言われた提案
   return state.learn;
 }
 
@@ -4068,6 +4300,12 @@ async function processTranscript(text, meta){
   // 「1セット目60キロ10回、2セット目70キロ8回」→ セットごとに分けて記録
   const seg = splitBySetOrdinal(text);
   if (seg) { logEvent(`${seg.length}セット分に分けて記録`); for (const x of seg) { lastAddAt = 0; await processTranscript(x, Object.assign({}, meta)); } return; }
+  { const mins = planIntent(text); if (mins) { vsUtt(text, `メニュー（${mins}分）`); setPlan(mins); return; } }
+  if (isNextIntent(text)) {
+    const nx = nextSuggestion();
+    if (nx) { vsUtt(text, '次の種目へ', nx); goNext(nx); } else { setTranscript('次の種目を言ってください', false); vsUtt(text, '次（候補なし）'); }
+    return;
+  }
   if (isLookup(text)) {
     const ex = (matchExercise(strip(normalizeNumbers(text)), speechContext()) || {}).n || state.lastExercise;
     if (ex) { showPrevFor(ex); setTranscript('前回の'+ex, true); vsUtt(text, '前回を表示'); }
@@ -4261,7 +4499,7 @@ async function processTranscript(text, meta){
     logEvent(`記録 +${n} → 本日${todaySets().length}セット`);
     track('set_voice'); vsUtt(text, '記録');
     if(!merged) paceUpdate(false);          // 割れずに一度で記録できた＝待ち時間は足りている
-    setTranscript(`${row.exercise||'?'}${parsed.guessed?'（推定）':''} · ${fmtSet(row)}${n>1?' ×'+n+'セット':''}`
+    setTranscript(`${exName(row.exercise)||'?'}${parsed.guessed?'（推定）':''} · ${fmtSet(row)}${n>1?' ×'+n+'セット':''}`
       + (parsed.weight_fixed_from!=null ? `（${parsed.weight_fixed_from}→${parsed.weight}kgに補正）` : ''), true);
     // 音を最優先で鳴らす。画面の描き直し（履歴が増えるほど重い）を待たせない
     playSuccessTone();
@@ -5250,7 +5488,7 @@ if(IS_NATIVE) drainNative();
       <div class="onboard-step-tag">ポイント</div>
       <div class="onboard-step-title">画面を見なくて大丈夫</div>
       <div class="onboard-desc" style="margin-top:0;">
-        リングをタップして録音開始したら、あとはセット間に声で記録するだけ。<br><br>
+        「声で記録を始める」を押したら、あとはセット間に声で言うだけ。<br><br>
         ✅ &nbsp;ポケットに入れたまま使える<br>
         ✅ &nbsp;音楽を流しながらでもOK<br>
         ✅ &nbsp;記録できたら短い音で通知

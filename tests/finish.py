@@ -14,7 +14,10 @@ def check(name, cond, extra=''):
     if cond: passed += 1; print('  ✓', name)
     else: failed += 1; print('  ✗', name, extra)
 
-now = int(time.time() * 1000)
+# 日付をまたぐ時刻（0時台など）に走らせても「今日の記録」が昨日にならないよう、ページの時計をその日の15時に固定して進める
+import datetime as _dt
+_T15 = _dt.datetime.now().replace(hour=15, minute=0, second=0, microsecond=0)
+now = int(_T15.timestamp() * 1000)
 def S(i, ex, w, r, mins_ago, **kw):
     d = {"id": f"t{i}", "ts": now - int(mins_ago * 60000), "exercise": ex, "weight": w, "reps": r, "seconds": None,
          "transcript": kw.pop('tr', f"{ex}{w}キロ{r}回"), "raw": {}}
@@ -33,7 +36,7 @@ errors = []
 with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={'width': 390, 'height': 844})
-    pg = ctx.new_page(); pg.on('pageerror', lambda e: errors.append((e.stack or str(e))[:300]))
+    pg = ctx.new_page(); pg.clock.set_system_time(_T15); pg.on('pageerror', lambda e: errors.append((e.stack or str(e))[:300]))
     pg.goto(f'http://127.0.0.1:{PORT}/index.html'); pg.wait_for_timeout(300)
 
     # ───────── 結果画面 ─────────

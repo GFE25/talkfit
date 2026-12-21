@@ -16,6 +16,7 @@
 - `tests/learning.py`（精度・学習）、`tests/native.py`（アプリ版のJS側）、`tests/verify.py`（検証レポート）
 - `tests/finish.py`（結果画面・学習・種目の誤切り替え）、`tests/gym.py`（ジム検証の再発防止：復唱・軽めスタート・声で終了・前回・履歴）
 - `tests/capture.py`（ジムの騒音・金属音の中で、話し始めが欠けずに1発話1回だけ送られるか。偽マイク）
+- `tests/coach.py`（コーチ：いつものセット数・重さ・順番・呼び方から、あと何セット・次の種目・持ち時間のメニュー・気づきを出す）
 - `docs/DESIGN.md` — 見た目の方針（Plate：記録画面は5つだけ、色・文字・言葉の決まり）
 - `docs/VALIDATION.md` — ローンチ前の実機検証の手順と合格ライン（アプリの「検証レポート」と同じ基準）
 
@@ -28,7 +29,7 @@
 - APIキーをリポジトリに絶対に書かない（Public リポジトリ。GitHub の検出で自動失効した過去がある）
 - 課金判定はサーバー（`worker/src/index.js` の `entitlement`）に集約する。アプリ側の判定は表示用
 - 計測イベント名は Worker の `EVENT_NAMES` に追加しないと捨てられる
-- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py` を通す
+- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py`、`python3 tests/coach.py` を通す
 - 認識のヒント文（whisperPrompt）は「いまの種目名」だけ。種目の一覧や数字の例文を入れない（騒音下では一覧の語が発話の代わりに書き起こされ、「60キロ8回」が「腕立て伏せ8回」になった）
 - Web版のハンズフリーは PCM 方式（`pcmStep`/`pcmFinish`）：マイクの音を途切れなく持ち、声の区間だけを直前0.6秒ごと16kHz WAVで送る。MediaRecorder を区切りごとに作り直す方式は、その間に話し始めが落ちる（80キロ→10キロ）ので使わない（音声エンジンが無い端末だけの予備）
 - 声の大きさは3フレーム続いた音で測る（一瞬の金属音を基準にすると直後の声が切れる）。声が0.3秒未満（3フレーム以下）の区間は物音として送らない。話し終わりの後の無音は0.25秒だけ残して送る
@@ -42,6 +43,9 @@
 - 「終了です」「終わります」で4秒の確認後に終了（「続けます」で取り消し）。「〇〇前回」は記録せず前回の記録を表示
 - 話し終わりは「声の大きさの音（基準の0.7倍か、その区間の最大の35%）が途切れた時刻」で判定し、速さもそこから測る。記録音は画面の描き直しより先に鳴らす
 - 自然な言い回し：「〇セット目」は何番目かであり数字として読まない（RE_SET_ORD）。「さっきと同じ」「もう1セット」は直前のセットを複製、「5キロ上げて」は直前の重さ±差。「1セット目…、2セット目…」は分けて記録
+- コーチ（`coachProfile`）は履歴（今日より前）から毎回計算する。設定させない。いつものセット数＝日ごとのセット数の中央値、次の目安＝前回の最高（同じ重さで2回続けて8回以上なら+2.5kg）、メニュー（`buildPlan`）＝最近やっていない部位を優先し、いつもの位置の順に持ち時間へ収める。表示名（`learnStore().display`）は見た目だけで、記録は正式名のまま
+- 声：「今日は60分」でメニュー、「次」で次の種目。気づきは始める前だけ・最大2つ・「このまま」で以後出さない
+- テストの時計は15時に固定する（0時台に走らせると「今日」が昨日になる）
 - コミットメッセージは日本語で、なぜ変えたかを書く
 
 ## プラン
