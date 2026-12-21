@@ -1,0 +1,39 @@
+# 毎朝 7:30（日本時間）に marketing/posts.json の今日の投稿を X に1件出す。
+# 鍵は GitHub の Secrets：X_API_KEY / X_API_SECRET / X_ACCESS_TOKEN / X_ACCESS_SECRET（未設定なら何もしない）
+# 自分のアカウントの予約投稿だけ。フォロー・いいね・返信の自動化はしない（X の自動化ルール）。
+name: Xに毎朝投稿
+on:
+  schedule:
+    - cron: '30 22 * * *'   # UTC 22:30 = 日本時間 7:30
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '投稿する日付（YYYY-MM-DD、空なら今日）'
+        required: false
+permissions:
+  contents: write
+concurrency:
+  group: x-post
+  cancel-in-progress: false
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 今日の投稿を出す
+        env:
+          X_API_KEY: ${{ secrets.X_API_KEY }}
+          X_API_SECRET: ${{ secrets.X_API_SECRET }}
+          X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
+          X_ACCESS_SECRET: ${{ secrets.X_ACCESS_SECRET }}
+          POST_DATE: ${{ github.event.inputs.date }}
+        run: python3 marketing/post_x.py
+      - name: 投稿済みの記録を残す（同じ日に2回出さない）
+        run: |
+          if [ -n "$(git status --porcelain marketing/posted.json)" ]; then
+            git config user.name "TalkFit bot"
+            git config user.email "actions@users.noreply.github.com"
+            git add marketing/posted.json
+            git commit -m "X投稿の記録（二重投稿を防ぐため）"
+            git push
+          fi
