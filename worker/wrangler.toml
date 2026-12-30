@@ -15,6 +15,8 @@ database_id = "REPLACE_WITH_D1_DATABASE_ID"
 # 料金（円）。表示と MRR 計算に使う。Stripe 側の価格と必ず一致させる
 PRICE_MONTHLY = "680"
 PRICE_YEARLY = "5800"
+# "1" の間は課金せず全員無料（β）。有料化を決めたら "0" にする
+FREE_FOR_ALL = "1"
 TRIAL_DAYS = "14"
 FREE_VOICE_DAYS_PER_MONTH = "4"
 # 使いすぎ防止（1端末1日あたりの音声秒数／リクエスト数、1IPあたり）

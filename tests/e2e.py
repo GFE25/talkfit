@@ -52,7 +52,7 @@ open(os.path.join(WORK, '.dev.vars'), 'w').write('\n'.join([
     'OPENAI_API_KEY=sk', 'ANTHROPIC_API_KEY=sk', f'STRIPE_WEBHOOK_SECRET={SECRET}', 'ADMIN_KEY=adm', 'IP_SALT=s',
     f'OPENAI_BASE=http://127.0.0.1:{MOCK}', f'ANTHROPIC_BASE=http://127.0.0.1:{MOCK}',
     'PAYMENT_LINK_MONTHLY=https://buy.stripe.com/test_m', 'PAYMENT_LINK_YEARLY=https://buy.stripe.com/test_y',
-    'PORTAL_URL=https://billing.stripe.com/p/login/test', f'ALLOWED_ORIGINS=http://127.0.0.1:{APORT}', 'FREE_VOICE_DAYS_PER_MONTH=1',
+    'PORTAL_URL=https://billing.stripe.com/p/login/test', f'ALLOWED_ORIGINS=http://127.0.0.1:{APORT}', 'FREE_VOICE_DAYS_PER_MONTH=1', 'FREE_FOR_ALL=0',
 ]))
 shutil.rmtree(os.path.join(WORK, '.wrangler'), ignore_errors=True)
 subprocess.run('npx wrangler d1 execute talkfit --local --file=schema.sql', shell=True, cwd=WORK, check=True, capture_output=True)

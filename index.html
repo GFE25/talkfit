@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=38"></script>
+<script src="config.js?v=39"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -818,6 +818,22 @@ body { font-variant-numeric: tabular-nums; }
 .sess-vol { color:var(--fg2); font-family:var(--sans); }
 .sess-period { display:none; }
 .hist-tab.on { background:var(--chalk); color:#000; }
+.exc-tabs{display:flex;gap:6px;margin:6px 0 8px}
+.exc-tab{height:28px;padding:0 12px;border-radius:100px;background:var(--surface);color:var(--fg2);font-size:12px;font-weight:600}
+.exc-tab.on{background:var(--chalk);color:#000}
+.exc{margin:0 0 12px}
+.exc-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px}
+.exc-now{font-family:var(--mono);font-size:28px;font-weight:700;line-height:1}
+.exc-now small{font-size:13px;color:var(--fg2);margin-left:2px}
+.exc-meta{font-size:12px;color:var(--fg2)}
+.exc-svg{width:100%;height:auto;display:block}
+.exc-ax{font-size:10px;fill:var(--fg3)}
+.hist-27{margin:2px 0 4px}
+.h27-t{font-size:12px;color:var(--fg2);margin-bottom:6px}
+.h27-t b{font-family:var(--mono);font-size:15px;color:var(--fg)}
+.h27-bar{height:4px;border-radius:2px;background:var(--surface);overflow:hidden}
+.h27-bar i{display:block;height:100%;background:var(--accent)}
+
 
 /* 結果 */
 .finish { background:#000 !important; }
@@ -1282,7 +1298,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 38; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 39; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2348,6 +2364,45 @@ function exGroupHTML(name, sets, metaExtra){
   return `<div class="sd-ex"><div class="sd-ex-h"><span>${esc(name)}</span><span class="m">${metaExtra||''}${sets.length}セット${vol?' · '+vol.toLocaleString()+'kg':''}</span></div>
     <div class="sd-sets">${sets.map(x=>`<span class="sd-set${maxW&&x.weight===maxW?' best':''}">${esc(setChip(x))}</span>`).join('')}</div></div>`;
 }
+// 種目ごとの推移グラフ（体重のグラフと同じ感覚で、重さ・総重量・最多回数の伸びを見る）
+let exMetric = 'w';
+const EX_METRICS = { w:{label:'最高の重さ', unit:'kg'}, v:{label:'総重量', unit:'kg'}, r:{label:'最多回数', unit:'回'} };
+function exSeries(list, m){
+  return list.slice(0, 30).slice().reverse().map(x => {
+    const sets = x.sets;
+    const val = m==='w' ? Math.max(0, ...sets.map(s=>s.weight||0))
+              : m==='v' ? sets.reduce((a,s)=>a+(s.weight||0)*(s.reps||0),0)
+              : Math.max(0, ...sets.map(s=>s.reps||0));
+    return { ts:x.d.ts, val };
+  });
+}
+function exChartHTML(name, list){
+  const hasW = list.some(x=>x.sets.some(s=>s.weight));
+  const ms = hasW ? ['w','v','r'] : ['r'];
+  const m = ms.includes(exMetric) ? exMetric : ms[0];
+  const pts = exSeries(list, m).filter(p=>p.val>0);
+  const tabs = ms.length>1 ? `<div class="exc-tabs">${ms.map(k=>`<button class="exc-tab${k===m?' on':''}" data-m="${k}">${EX_METRICS[k].label}</button>`).join('')}</div>` : '';
+  if (!pts.length) return tabs;
+  const W=320,H=120,L=8,R=8,T=14,B=18;
+  const vals = pts.map(p=>p.val), lo=Math.min(...vals), hi=Math.max(...vals), span=(hi-lo)||1;
+  const x = i => pts.length===1 ? W/2 : L + i*(W-L-R)/(pts.length-1);
+  const y = v => hi===lo ? (T+H-B)/2 : T + (hi-v)*(H-T-B)/span;
+  const best = vals.lastIndexOf(hi), u = EX_METRICS[m].unit;
+  const line = pts.length>1 ? `<polyline points="${pts.map((p,i)=>x(i).toFixed(1)+','+y(p.val).toFixed(1)).join(' ')}" fill="none" stroke="var(--chalk)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>` : '';
+  const dots = pts.map((p,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${y(p.val).toFixed(1)}" r="${i===best?4.5:2.5}" fill="${i===best?'var(--accent)':'var(--chalk)'}"/>`).join('');
+  const first = vals[0], last = vals[vals.length-1], diff = last-first;
+  const d = q => { const t=new Date(q); return `${t.getMonth()+1}/${t.getDate()}`; };
+  return tabs + `<div class="exc" data-ex="${esc(name)}">
+      <div class="exc-head"><span class="exc-now">${last.toLocaleString()}<small>${u}</small></span>
+        <span class="exc-meta">最高 ${hi.toLocaleString()}${u}${pts.length>1?` · 最初から ${diff>=0?'+':''}${diff.toLocaleString()}${u}`:''}</span></div>
+      <svg class="exc-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)}の${EX_METRICS[m].label}の推移">${line}${dots}
+        <text x="${L}" y="${H-3}" class="exc-ax">${d(pts[0].ts)}</text><text x="${W-R}" y="${H-3}" class="exc-ax" text-anchor="end">${d(pts[pts.length-1].ts)}</text></svg>
+    </div>`;
+}
+// 2027年は「まず27回」。年の初めの勢いを、数えられる目標に変える
+function count27(days){
+  return days.filter(d => d.sets.length && new Date(d.ts).getFullYear()===2027).length;
+}
 function renderHistory() {
   const body = document.getElementById('historyBody');
   const days = workoutDays();
@@ -2358,6 +2413,7 @@ function renderHistory() {
       <div class="hs"><div class="hs-v">${totalVol.toLocaleString()}</div><div class="hs-k">通算 kg</div></div>
       <div class="hs"><div class="hs-v">${days.length}</div><div class="hs-k">回</div></div>
       <div class="hs"><div class="hs-v">${totalSets}</div><div class="hs-k">セット</div></div></div>
+    ${(()=>{ const n=count27(days), k=Math.min(n,27); return `<div class="hist-27"><div class="h27-t">2027年、まず27回 <b>${k}</b>/27${n>27?` · 通算${n}回`:''}</div><div class="h27-bar"><i style="width:${(k/27*100).toFixed(1)}%"></i></div></div>`; })()}
     <div class="hist-tabs"><button class="hist-tab${histMode==='sess'?' on':''}" data-m="sess">回ごと</button><button class="hist-tab${histMode==='ex'?' on':''}" data-m="ex">種目ごと</button></div>`;
   let html = '';
   if (histMode === 'sess') {
@@ -2392,7 +2448,7 @@ function renderHistory() {
       const all = list.flatMap(x=>x.sets);
       const best = Math.max(0, ...all.map(x=>x.weight||0));
       const open = histOpen.has('e'+name);
-      const detail = !open ? '' : `<div class="sess-detail ex">${list.slice(0,10).map(x=>exGroupHTML(fmtDay(x.d.ts), x.sets)).join('')}</div>`;
+      const detail = !open ? '' : `<div class="sess-detail ex">${exChartHTML(name, list)}${list.slice(0,10).map(x=>exGroupHTML(fmtDay(x.d.ts), x.sets)).join('')}</div>`;
       return `<div class="sess-row${open?' open':''}" data-k="e${esc(name)}">
           <div class="sess-info"><div class="sess-name">${esc(name)}</div>
             <div class="sess-vol">${best?`最高 ${best}kg · `:''}${list.length}回 · ${all.length}セット · 最後 ${fmtDay(list[0].d.ts)}</div></div>
@@ -2401,6 +2457,7 @@ function renderHistory() {
   }
   body.innerHTML = head + html;
   body.querySelectorAll('.hist-tab').forEach(b => b.onclick = () => { histMode = b.dataset.m; renderHistory(); });
+  body.querySelectorAll('.exc-tab').forEach(b => b.onclick = (e) => { e.stopPropagation(); exMetric = b.dataset.m; renderHistory(); });
   body.querySelectorAll('.sess-row[data-k]').forEach(r => r.onclick = () => {
     const k = r.dataset.k; histOpen.has(k) ? histOpen.delete(k) : histOpen.add(k); renderHistory();
   });
@@ -4961,7 +5018,7 @@ function yen(n){ return '¥' + Number(n||0).toLocaleString(); }
 function renderPlanPill(){
   const el = document.getElementById('planPill');
   if(!el) return;
-  if(!useBackend() || !planInfo){ el.style.display='none'; return; }
+  if(!useBackend() || !planInfo || planInfo.plan==='beta'){ el.style.display='none'; return; }
   el.style.display='';
   el.className = 'plan-pill';
   if(planInfo.plan==='premium'){ el.textContent='PRO'; el.classList.add('pro'); }

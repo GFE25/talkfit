@@ -114,9 +114,11 @@ async function entitlement(env, device) {
   const usedDays = usedRow ? (usedRow.n || 0) : 0;
   const usedToday = usedRow ? (usedRow.today || 0) > 0 : false;
 
-  const plan = premium ? 'premium' : (inTrial ? 'trial' : 'free');
+  // いまはマネタイズを考えない段階：FREE_FOR_ALL="1" の間は全員が全機能を無制限に使える（β）
+  const beta = String(env.FREE_FOR_ALL || '') === '1';
+  const plan = premium ? 'premium' : (beta ? 'beta' : (inTrial ? 'trial' : 'free'));
   const freeLeft = Math.max(0, freeDays - usedDays);
-  const voiceAllowed = premium || inTrial || usedToday || freeLeft > 0;
+  const voiceAllowed = premium || beta || inTrial || usedToday || freeLeft > 0;
 
   return {
     plan,
