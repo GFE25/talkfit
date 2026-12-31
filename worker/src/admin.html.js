@@ -14,7 +14,7 @@ input,textarea,select{font:inherit;font-size:16px;color:#F3F1EC;background:#1515
 td,th{padding:8px;border-bottom:1px solid #242424;text-align:right}td:first-child,th:first-child{text-align:left}
 .f{background:#151515;border-radius:12px;padding:14px;margin-bottom:10px}.f p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .f pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#9C9B96;max-height:320px;overflow:auto}.r{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.r select{width:auto}
-.e{color:#ff8a80}.new{color:#ffd166}form.a{display:flex;gap:8px;max-width:460px}
+.e{color:#ff8a80}.new{color:#ffd166}form.a{display:flex;gap:8px;max-width:460px}form.a button{white-space:nowrap;flex:none}
 </style>
 <main><h1>TalkFit 管理</h1><div id="o"></div></main>
 <script>
