@@ -250,7 +250,7 @@ with sync_playwright() as p:
     pg.evaluate("document.querySelector('.exc-tab[data-m=r]').click()"); pg.wait_for_timeout(150)
     check('最多回数に切り替えると20回', pg.inner_text('#historyBody .exc-now').startswith('20'), pg.inner_text('#historyBody .exc-now'))
     pg.evaluate("exMetric='w'")
-    check('2027年の27回カウンターを出す', '/27' in pg.inner_text('#historyBody .hist-27'))
+    check('2027年の27回カウンターを出す', '/ 27回' in pg.inner_text('#historyBody .hist-27'))
     check('27回は2027年に記録した日だけ数える', pg.evaluate("count27([{sets:[1],ts:new Date(2027,0,3).getTime()},{sets:[1],ts:new Date(2026,11,30).getTime()},{sets:[],ts:new Date(2027,0,4).getTime()}])") == 1)
     pg.screenshot(path='/tmp/talkfit-gym-history.png')
 

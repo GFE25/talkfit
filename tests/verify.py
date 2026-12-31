@@ -140,7 +140,7 @@ with sync_playwright() as p:
     check('記録の中身と最初の内容', '「スクワット100キロ5回」' in txt and '最初は スクワット 100kg×5回' in txt, txt)
     check('記録できなかった発話を載せる', '「12時に行く」' in txt)
     check('覚えた言い方の印', '[覚えた言い方]' in txt)
-    pg.evaluate("openSettings()"); pg.wait_for_timeout(200)
+    pg.evaluate("openSettings();document.getElementById('advSet').open=true"); pg.wait_for_timeout(200)
     check('設定画面に一覧を表示', pg.locator('#verifyList .vs-card').count() == 1 and '精度' in pg.inner_text('#verifyList'))
     check('コピーボタンがある', pg.is_visible('#copyVerify'))
 

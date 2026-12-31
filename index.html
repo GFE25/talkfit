@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=46"></script>
+<script src="config.js?v=47"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -40,7 +40,7 @@
   --yellow: #FFD60A;
   --fg: #F3F1EC;
   --fg2: #9C9B96;
-  --fg3: #5E5D5A;
+  --fg3: #85847F;
   /* 小さな数字は本文と同じ書体で桁だけ揃える（等幅書体は使わない） */
   --mono: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Helvetica Neue', sans-serif;
   --sans: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Helvetica Neue', Helvetica, sans-serif;
@@ -876,7 +876,94 @@ body { font-variant-numeric: tabular-nums; }
 .fin-card .lab { font-family:var(--sans); font-size:13px; letter-spacing:0; color:var(--fg2); font-weight:600; }
 .fin-hero .lab { letter-spacing:0; }
 
+/* ═════ 体験の見直し（build 47） ═════ */
+/* マイクは親指の届く下に固定。どこまで見ていても、すぐ始められる・聞いているか分かる */
+#screen-record { padding:6px 20px 0; }
+#screen-record > * { flex-shrink:0; }
+#screen-record .sets-section { flex:none; padding-bottom:20px; }
+#screen-record .listen { position:sticky; bottom:0; z-index:5; margin:auto -20px 0; padding:12px 20px 12px; background:#000; border-top:1px solid var(--border); }
+.listen .transcript-pill, .listen .mic-status { order:-1; }
+.listen .transcript-pill { justify-content:flex-start; } .listen .transcript-pill:not(:empty) ~ .mic-status { display:none; }
+.listen .transcript-pill:empty, .listen .mic-status:empty { display:none; }
+.stamp.empty { min-height:64px; margin:14px 0 0; }
+.sets-header { gap:8px; }
+.add-btn { width:44px; height:44px; border-radius:12px; background:var(--surface); color:var(--fg); font-size:24px; flex-shrink:0; }
+#screen-record .finish-btn { width:auto; height:44px; margin:0; padding:0 14px; border:0; border-radius:12px; background:var(--surface); box-shadow:none; color:var(--fg); font-size:14px; font-weight:600; letter-spacing:0; white-space:nowrap; flex-shrink:0; }
+.set-delete { width:44px; height:40px; margin-right:-12px; }
+.sets-empty { text-align:left; padding:0; }
+.say { display:grid; grid-template-columns:auto 1fr; gap:10px 16px; margin:0 0 10px; font-size:14px; line-height:1.5; }
+.say dt { color:var(--fg); font-weight:600; } .say dd { margin:0; color:var(--fg2); }
+.sets-empty .co-link { text-decoration:underline; text-underline-offset:4px; }
+.toast { background:#242424; border:0; } .toast.good, .toast.bad { color:var(--fg); }
+.toast.bad::before { content:'！'; color:#FF6961; font-weight:700; }
+.toast.act { pointer-events:auto; display:flex; align-items:center; gap:14px; padding:6px 8px 6px 18px; max-width:calc(100vw - 24px); }
+.toast.act button { height:40px; padding:0 14px; border-radius:100px; background:var(--chalk); color:#000; font-size:13px; font-weight:700; flex-shrink:0; }
+
+/* 主役のボタンはチョークだけ。青は最高記録に取っておく */
+.btn-primary, .fin-share { background:var(--chalk); color:#000; }
+.btn-primary:disabled { opacity:.5; }
+.btn-secondary { height:48px; color:var(--fg); }
+a.btn-secondary { display:flex; align-items:center; justify-content:center; text-decoration:none; }
+.sheet { background:#141414; border:0; --surface:#202020; --surface2:#2B2B2B; }
+.pk-head { background:#141414; letter-spacing:0; font-size:13px; color:var(--fg2); }
+.sheet h3 { font-size:22px; font-weight:700; }
+.form-label { font-size:14px; letter-spacing:0; text-transform:none; color:var(--fg2); }
+.form-help { color:var(--fg2); }
+details.dev summary { min-height:44px; display:flex; align-items:center; margin:0; color:var(--fg2); font-size:14px; }
+details.dev summary { justify-content:space-between; list-style:none; } details.dev summary::-webkit-details-marker { display:none; }
+details.dev summary::after { content:'＋'; font-size:18px; color:var(--fg2); } details.dev[open] > summary::after { content:'－'; }
+.listen .ring-tap-hint { margin:0; line-height:1; } .listen .mic-glyph { flex-shrink:0; }
+details.adv { border-top:1px solid var(--border2); margin-top:20px; padding-top:6px; }
+.iv-txt { font-size:15px; line-height:1.7; color:var(--fg2); margin:-8px 0 18px; }
+.iv-in { font-family:var(--num); font-size:32px; font-weight:600; letter-spacing:.06em; text-align:center; text-transform:uppercase; padding:12px; }
+.iv-err { min-height:24px; margin:8px 0; font-size:14px; line-height:1.5; color:#FF8A80; }
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.install-hint, .mic-blocked { width:100%; margin:12px 0 0; background:var(--surface); border:0; }
+
+/* 27枚のプレート */
+.p27 { display:flex; align-items:center; gap:3px; height:44px; position:relative; }
+.p27::before { content:''; position:absolute; left:0; right:0; top:50%; height:2px; margin-top:-1px; background:var(--surface2); }
+.p27 i { flex:1; height:28px; border-radius:2px; background:var(--surface2); position:relative; }
+.p27 i.big { height:44px; } .p27 i.on { background:var(--chalk); }
+.hist-27 { margin:4px 0 18px; }
+.h27-t { display:flex; align-items:baseline; gap:8px; margin-bottom:8px; font-size:14px; color:var(--fg2); }
+.h27-t b { font-family:var(--num); font-size:56px; line-height:.9; font-weight:700; color:var(--fg); }
+.hist-sum .hs-v { font-family:var(--num); font-size:24px; } .hist-sum .hs-k { font-size:12px; }
+.hist-tab { height:44px; } .seg-btn { min-height:38px; }
+.hist-month { font-size:14px; letter-spacing:0; }
+.sess-vol { color:var(--fg2); } .hist-note { margin-top:18px; font-size:12px; color:var(--fg3); }
+.weight-add-btn { background:var(--surface2); color:var(--fg); height:40px; padding:0 14px; }
+.weight-card, .body-card { flex-shrink:0; }
+.share-btn { flex-shrink:0; background:var(--chalk); color:#000; border:0; }
+.msub { font-size:12px; color:var(--fg2); }
+.pr-card { background:var(--surface); border:0; flex-shrink:0; } .pr-tag { color:var(--fg2); font-size:13px; letter-spacing:0; } .pr-nums { color:var(--fg); }
+.end-btn[hidden] { display:none; }
+
+/* 終了画面 */
+.fin-head { font-size:28px; text-wrap:balance; word-break:auto-phrase; } .fin-wit p { text-wrap:pretty; }
+.fin-eq em, .fin-rows .up { color:var(--fg); }
+.fin-tile, .fin-card { background:var(--surface); border:0; } .fin-tile .v { font-family:var(--num); font-size:26px; }
+.fin-27 { margin:26px 0 0; } .fin-27 .lab { font-size:14px; color:var(--fg2); margin-bottom:8px; }
+.fin-card .foot { font-size:12px; } .fin-card .ctl button { width:40px; height:40px; } .fin-card .big { padding-right:80px; }
+#finCards { margin-top:24px; } #finCards.fold .fin-card:nth-child(n+3) { display:none; }
+.fin-more { width:100%; height:48px; font-size:15px; font-weight:600; color:var(--fg); text-decoration:underline; text-underline-offset:4px; }
+.fin-inner { padding-bottom:0; }
+.fin-actions { position:sticky; bottom:0; flex-direction:row; margin:18px -20px 0; padding:12px 20px calc(12px + env(safe-area-inset-bottom)); background:#000; border-top:1px solid var(--border); }
+.fin-actions button { flex:1; height:54px; } .fin-close { background:var(--surface2); }
+
+/* 初回 */
+.onboard-overlay { padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 20px); align-items:stretch; }
+.ob { flex:1; display:flex; flex-direction:column; width:100%; max-width:382px; margin:0 auto; }
+.ob-name { font-size:17px; font-weight:700; }
+.ob-demo { flex:1; display:flex; flex-direction:column; justify-content:center; min-height:230px; }
+.ob-say { font-size:17px; color:var(--fg2); } .ob-ex { font-size:20px; font-weight:700; margin-top:10px; }
+.ob .stamp { min-height:0; margin:10px 0 0; }
+.ob h1 { font-size:32px; line-height:1.35; font-weight:700; margin:0 0 12px; }
+.ob p { font-size:15px; line-height:1.75; color:var(--fg2); margin:0 0 24px; }
+#ob2 h1 { margin-top:56px; }
+
 /* ナビ */
+.bottom-nav { background:#000; backdrop-filter:none; -webkit-backdrop-filter:none; }
 .nav-item { font-size:11px; font-weight:600; }
 .nav-item.active { color:var(--fg); }
 </style>
@@ -931,24 +1018,6 @@ body { font-variant-numeric: tabular-nums; }
         <div class="rest-bar" id="restBar"></div>
       </section>
 
-      <!-- 聞いている状態。押すと開始・一時停止 -->
-      <div class="listen">
-        <button class="mic-btn" id="micBtn" aria-label="声で記録を開始・一時停止">
-          <span id="ringBorder" hidden></span><span id="rp1" hidden></span><span id="rp2" hidden></span><span id="rp3" hidden></span>
-          <span class="ring-idle-view" id="ringIdleView">
-            <span class="mic-glyph" aria-hidden="true"></span>
-            <span class="ring-tap-hint" id="ringTapHint">声で記録を始める</span>
-            <span id="ringSetNum" hidden>0</span><span id="ringLastEx" hidden></span>
-          </span>
-          <span class="ring-live-view" id="ringLiveView">
-            <span class="waveform" id="waveform"><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i></span>
-            <span class="mic-label" id="micLabel">聞いています</span>
-          </span>
-        </button>
-        <div class="transcript-pill" id="transcriptPill"></div>
-        <div class="mic-status" id="micStatus"></div>
-      </div>
-
       <!-- コーチ：次の種目・今日のプラン・気づき。使うほどその人に合っていく -->
       <section class="coach" id="coachBox"></section>
 
@@ -978,16 +1047,36 @@ body { font-variant-numeric: tabular-nums; }
       </div>
 
       <div class="sets-section">
-        <div class="sets-header">
+        <div class="sets-header" id="setsHead">
           <div class="sets-title">今日 <span class="today-vol"><span id="heroVol">0</span> kg</span> <span class="today-meta" id="heroMeta"></span></div>
-          <button class="reset-btn" id="resetToday">リセット</button>
-          <button class="add-btn" id="manualBtn" aria-label="手動で追加">+</button>
+          <button class="add-btn" id="manualBtn" aria-label="手で追加">+</button>
+          <button class="finish-btn" id="finishBtn" style="display:none">筋トレを終了</button>
         </div>
         <!-- 空表示は setsBody の「外」に置く。中に入れると innerHTML の
              書き換えで要素ごと消え、次回描画で参照が null になって落ちる。 -->
-        <div class="sets-empty" id="setsEmpty">まだ記録なし<br><span style="font-size:12px;color:var(--fg3);">「ベンチプレス 80キロ 10回」<br>2セット目からは「10回」だけでOK<br>言い間違えたら「違う、8回」／「取り消し」</span></div>
+        <div class="sets-empty" id="setsEmpty">
+          <dl class="say" id="sayTips"><dt>「10回」</dt><dd>2セット目からは回数だけ</dd><dt>「違う、8回」</dt><dd>直前の記録を直す</dd><dt>「終わります」</dt><dd>今日の結果を見る</dd></dl>
+          <button class="co-link" id="manualBtn2">声が使えない時は、手で入力する</button>
+        </div>
         <div id="setsBody"></div>
-        <button class="finish-btn" id="finishBtn" style="display:none">筋トレを終了</button>
+      </div>
+
+      <!-- 聞いている状態。押すと開始・一時停止 -->
+      <div class="listen">
+        <button class="mic-btn" id="micBtn" aria-label="声で記録を開始・一時停止">
+          <span id="ringBorder" hidden></span><span id="rp1" hidden></span><span id="rp2" hidden></span><span id="rp3" hidden></span>
+          <span class="ring-idle-view" id="ringIdleView">
+            <span class="mic-glyph" aria-hidden="true"></span>
+            <span class="ring-tap-hint" id="ringTapHint">声で記録を始める</span>
+            <span id="ringSetNum" hidden>0</span><span id="ringLastEx" hidden></span>
+          </span>
+          <span class="ring-live-view" id="ringLiveView">
+            <span class="waveform" id="waveform"><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i><i class="bar"></i></span>
+            <span class="mic-label" id="micLabel">聞いています</span>
+          </span>
+        </button>
+        <div class="transcript-pill" id="transcriptPill"></div>
+        <div class="mic-status" id="micStatus"></div>
       </div>
 
     </div>
@@ -1063,12 +1152,12 @@ body { font-variant-numeric: tabular-nums; }
 
       <!-- PR Card (今日のみ表示) -->
       <div class="pr-card" id="prCard" style="display:none;">
-        <div class="pr-trophy">🏆</div>
+        
         <div>
-          <div class="pr-tag">PR 更新</div>
+          <div class="pr-tag">自己ベスト</div>
           <div class="pr-ex" id="prEx"></div>
           <div class="pr-nums" id="prNums"></div>
-          <div class="pr-sub">自己ベストを更新しました！</div>
+          
         </div>
       </div>
 
@@ -1087,7 +1176,7 @@ body { font-variant-numeric: tabular-nums; }
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
         今日のトレーニングをシェア
       </button>
-      <button class="end-btn" id="endBtn">セッションを終了</button>
+      <button class="end-btn" id="endBtn" hidden>セッションを終了</button>
 
     </div>
 
@@ -1192,30 +1281,48 @@ body { font-variant-numeric: tabular-nums; }
     <div class="form-help" id="joinState" style="margin:0 0 8px"></div>
     <div class="pw-restore" id="joinBox"><input class="form-input" id="joinCode" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters"/><button class="btn-secondary" id="joinBtn" style="margin:0;width:auto;padding:0 16px">参加する</button></div>
   </div>
-  <div class="form-group">
+  <div class="form-group" id="planGroup">
     <label class="form-label">プラン</label>
     <button class="btn-secondary" id="openPlanFromSettings" style="margin-top:0">プランと引き継ぎコード</button>
   </div>
-  <details class="dev" id="devKeys"><summary>開発者向け：自分のAPIキーで動かす</summary>
   <div class="form-group">
-    <label class="form-label">OpenAI API Key（音声認識）</label>
-    <input class="form-input" type="password" id="apiKey" placeholder="sk-..." autocomplete="off"/>
-    <div class="form-help">Whisper音声認識に使用。<a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a> で取得</div>
+    <span class="form-label">メニュー</span>
+    <button class="btn-secondary" id="setMyEx" style="margin-top:0">自分のメニューを追加・変更する</button>
   </div>
   <div class="form-group">
-    <label class="form-label">Claude API Key（発話解析・任意）</label>
-    <input class="form-input" type="password" id="claudeKey" placeholder="sk-ant-..." autocomplete="off"/>
-    <div class="form-help">通常の発話は端末内で解析するため未設定でも動作します。複雑な言い回しの精度を上げたい場合のみ設定。<a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a></div>
-  </div>
-  <div class="form-help" style="margin:-6px 0 14px">TalkFitのサーバーが使える時は入力不要です。ここに入れた場合はサーバーを通さず直接APIを呼びます。</div>
-  </details>
-  <div class="form-group">
-    <label class="form-label">Whisperモデル</label>
-    <select class="form-select" id="model">
-      <option value="gpt-transcribe">gpt-transcribe（推奨）</option>
-      <option value="gpt-4o-transcribe">gpt-4o-transcribe（2027年2月26日まで）</option>
+    <label class="form-label">結果画面のたとえ</label>
+    <select class="form-select" id="compareTheme">
+      <option value="">おまかせ（毎回変わる）</option>
+      <option value="vehicle">乗り物</option>
+      <option value="animal">動物</option>
+      <option value="landmark">建造物</option>
+      <option value="science">身近なもの</option>
     </select>
+    <div class="form-help">持ち上げた重さを、何にたとえるか。</div>
+    <details class="dev"><summary>結果画面に出す数字を選ぶ</summary><div class="learn-list" id="insightPrefs"></div></details>
   </div>
+  <div class="form-group">
+    <label class="form-label">覚えた聞き間違い</label>
+    <div class="learn-list" id="learnList"></div>
+    <div class="form-help">記録を修正すると、どう聞き間違えたかを覚えて、次から自動で直します。重量は過去の記録と比べて、ありえない数字（十八と八十の取り違えなど）を補正します。</div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">使ううちに分かったこと</label>
+    <div class="learn-profile" id="learnProfile"></div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">記録の持ち出し</label>
+    <div class="form-help">アプリのURLが変わる時や、iPhoneアプリ版に移る時に使います。元の画面でコピーし、新しい画面で貼り付けてください。今ある記録は消えず、同じ記録は二重になりません。</div>
+    <button class="btn-secondary" id="exportData" style="margin-top:8px;">記録をコピー</button>
+    <textarea class="form-input" id="importText" rows="3" placeholder="コピーした記録をここに貼り付け" style="margin-top:8px;"></textarea>
+    <button class="btn-secondary" id="importData" style="margin-top:8px;">貼り付けた記録を取り込む</button>
+  </div>
+  <div class="form-group">
+    <span class="form-label">今日の記録</span>
+    <button class="btn-secondary" id="resetToday" style="margin-top:0">今日の記録をすべて消す</button>
+  </div>
+  <details class="dev adv" id="advSet"><summary>聞き取りの調整・くわしい記録</summary>
+  <div class="form-help" style="margin:0 0 14px">ふだんは触らなくて大丈夫です。うまく聞き取れない時に使います。</div>
   <div class="form-group">
     <label class="form-label">マイクの入り方</label>
     <select class="form-select" id="micMode">
@@ -1236,22 +1343,14 @@ body { font-variant-numeric: tabular-nums; }
     <div class="form-help">Bluetoothスピーカーで音楽 + 本体マイクで声、がベスト</div>
   </div>
   <div class="form-group">
-    <label class="form-label">無音しきい値（ms）</label>
+    <label class="form-label">話し終わりと見なす長さ（ミリ秒）</label>
     <input class="form-input" type="number" id="silenceMs" step="100" min="500" max="4000"/>
-    <div class="form-help">話し終えてからこの時間後にセグメント送信</div>
+    <div class="form-help">この時間だけ静かなら、話し終わったと見なします</div>
   </div>
   <div class="form-group">
-    <label class="form-label">声の検出感度（周囲の騒音+いくつ）</label>
+    <label class="form-label">声と見なす大きさ</label>
     <input class="form-input" type="number" id="volThr" step="1" min="1" max="60"/>
     <div class="form-help">周囲の騒音レベルは自動測定します。ここはその上にどれだけ大きい音を「声」とみなすかの余裕幅。誤検出が多ければ上げ、拾わなければ下げる（既定12）</div>
-  </div>
-  <div class="form-group">
-    <label class="form-label">診断モード</label>
-    <select class="form-select" id="debugMode">
-      <option value="off">OFF — 通常表示</option>
-      <option value="on">ON — 音量・送信状況を表示</option>
-    </select>
-    <div class="form-help">録音が動かない時にON。マイクの音量・しきい値・送信結果が画面に出ます</div>
   </div>
   <div class="form-group">
     <label class="form-label">言語ヒント</label>
@@ -1262,37 +1361,26 @@ body { font-variant-numeric: tabular-nums; }
     </select>
   </div>
   <div class="form-group">
-    <label class="form-label">種目略語マッピング</label>
+    <label class="form-label">略した呼び方（1行に1つ、略語=種目名）</label>
     <textarea class="form-textarea" id="aliases" placeholder="インクラ=インクラインベンチプレス&#10;PD=トライセプスプレスダウン"></textarea>
   </div>
   <div class="form-group">
-    <label class="form-label">覚えた聞き間違い</label>
-    <div class="learn-list" id="learnList"></div>
-    <div class="form-help">記録を修正すると、どう聞き間違えたかを覚えて、次から自動で直します。重量は過去の記録と比べて、ありえない数字（十八と八十の取り違えなど）を補正します。</div>
-  </div>
-  <div class="form-group">
-    <label class="form-label">あなたの傾向（自動で学習）</label>
-    <div class="learn-profile" id="learnProfile"></div>
-  </div>
-  <div class="form-group">
-    <label class="form-label">結果画面の好み</label>
-    <select class="form-select" id="compareTheme">
-      <option value="">例え：おまかせ（毎回変わる）</option>
-      <option value="vehicle">例え：乗り物</option>
-      <option value="animal">例え：動物</option>
-      <option value="landmark">例え：建造物</option>
-      <option value="science">例え：身近なもの</option>
+    <label class="form-label">書き起こしの種類</label>
+    <select class="form-select" id="model">
+      <option value="gpt-transcribe">gpt-transcribe（推奨）</option>
+      <option value="gpt-4o-transcribe">gpt-4o-transcribe（2027年2月26日まで）</option>
     </select>
-    <div class="form-help">筋トレ終了後の結果画面で、挙上量を何に例えるか。各カードの ♡ を押すと上に出やすく、✕ で非表示になります。下で戻せます。</div>
-    <div class="learn-list" id="insightPrefs" style="margin-top:8px"></div>
   </div>
   <div class="form-group">
-    <label class="form-label">記録の持ち出し</label>
-    <div class="form-help">アプリのURLが変わる時や、iPhoneアプリ版に移る時に使います。元の画面でコピーし、新しい画面で貼り付けてください。今ある記録は消えず、同じ記録は二重になりません。</div>
-    <button class="btn-secondary" id="exportData" style="margin-top:8px;">記録をコピー</button>
-    <textarea class="form-input" id="importText" rows="3" placeholder="コピーした記録か、検証レポートをここに貼り付け" style="margin-top:8px;"></textarea>
-    <button class="btn-secondary" id="importData" style="margin-top:8px;">貼り付けた記録を取り込む</button>
+    <label class="form-label">診断モード</label>
+    <select class="form-select" id="debugMode">
+      <option value="off">OFF — 通常表示</option>
+      <option value="on">ON — 音量・送信状況を表示</option>
+    </select>
+    <div class="form-help">録音が動かない時にON。マイクの音量・しきい値・送信結果が画面に出ます</div>
   </div>
+  <button class="btn-primary" id="saveSettings">調整を保存</button>
+  <div style="height:22px"></div>
   <div class="form-group">
     <label class="form-label">検証レポート</label>
     <div class="vs-list" id="verifyList"></div>
@@ -1308,9 +1396,22 @@ body { font-variant-numeric: tabular-nums; }
     </div>
     <button class="btn-secondary" id="copyDiag" style="margin-top:8px;">ログをコピー</button>
   </div>
-  <button class="btn-primary" id="saveSettings">保存</button>
+  <details class="dev" id="devKeys"><summary>開発者向け：自分のAPIキーで動かす</summary>
+  <div class="form-group">
+    <label class="form-label">OpenAI API Key（音声認識）</label>
+    <input class="form-input" type="password" id="apiKey" placeholder="sk-..." autocomplete="off"/>
+    <div class="form-help">Whisper音声認識に使用。<a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com/api-keys</a> で取得</div>
+  </div>
+  <div class="form-group">
+    <label class="form-label">Claude API Key（発話解析・任意）</label>
+    <input class="form-input" type="password" id="claudeKey" placeholder="sk-ant-..." autocomplete="off"/>
+    <div class="form-help">通常の発話は端末内で解析するため未設定でも動作します。複雑な言い回しの精度を上げたい場合のみ設定。<a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a></div>
+  </div>
+  <div class="form-help" style="margin:-6px 0 14px">TalkFitのサーバーが使える時は入力不要です。ここに入れた場合はサーバーを通さず直接APIを呼びます。</div>
+  </details>
+  <button class="btn-danger" id="resetAll">すべての記録と設定を消す</button>
+  </details>
   <button class="btn-secondary" id="closeSettings">閉じる</button>
-  <button class="btn-danger" id="resetAll">全データをリセット</button>
 </div>
 
 <!-- 報告シート -->
@@ -1377,6 +1478,18 @@ body { font-variant-numeric: tabular-nums; }
   <button class="btn-secondary" id="pkClose">キャンセル</button>
 </div>
 
+<!-- 招待コード -->
+<div class="sheet" id="sheetInvite" role="dialog" aria-labelledby="ivTitle">
+  <div class="sheet-handle"></div>
+  <h3 id="ivTitle">招待コードを入れてください</h3>
+  <p class="iv-txt">いまは先行テスト中で、声の記録は招待された方だけが使えます。手で入力する記録は、コードがなくても使えます。</p>
+  <input class="form-input iv-in" id="ivCode" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" aria-label="招待コード" aria-describedby="ivErr"/>
+  <div class="iv-err" id="ivErr" role="alert"></div>
+  <button class="btn-primary" id="ivGo">参加する</button>
+  <a class="btn-secondary iv-x" id="ivX" target="_blank" rel="noopener">コードがない方：Xで申し込む</a>
+  <button class="btn-secondary" id="ivClose">閉じる</button>
+</div>
+
 <!-- 自分のメニューを追加・変更 -->
 <div class="sheet" id="sheetMyEx">
   <div class="sheet-handle"></div>
@@ -1400,7 +1513,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 46; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 47; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1790,6 +1903,14 @@ function toast(msg, kind) {
   toastT = setTimeout(()=>toastEl.className='toast', 2600);
 }
 
+// 消した時は確認を挟まず、代わりに5秒だけ戻せるようにする
+function toastUndo(msg, undo) {
+  toast(msg); toastEl.classList.add('act');
+  const b = document.createElement('button'); b.textContent = '元に戻す';
+  b.onclick = () => { clearTimeout(toastT); toastEl.className='toast'; undo(); };
+  toastEl.appendChild(b); clearTimeout(toastT); toastT = setTimeout(()=>toastEl.className='toast', 5000);
+}
+
 // ───── Tab Navigation (iOS-style slide) ─────
 const TABS = ['record', 'summary', 'history'];
 let curTabIdx = 0;
@@ -2093,6 +2214,11 @@ function renderStamp(sets){
 // ───── 前回の記録 ─────
 function dayKeyOf(ts){ const d=new Date(ts); return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(); }
 function fmtDay(ts){ const d=new Date(ts); return `${d.getMonth()+1}/${d.getDate()}(${DAY[d.getDay()]})`; }
+function topSet(sets){
+  const ws = sets.filter(x=>x.weight>0), hi = Math.max(0, ...ws.map(x=>x.weight));
+  if (!ws.length || ws.every(x=>x.weight===hi)) return null;
+  return ws.filter(x=>x.weight===hi).sort((a,b)=>(b.reps||0)-(a.reps||0))[0];
+}
 function setChip(s){ return s.seconds!=null || s.km!=null ? fmtSet(s) : (s.weight!=null ? `${s.weight}×${s.reps??'?'}` : `${s.reps??'?'}${unitOf(s.exercise)}`); }
 // その種目を最後にやった日（今日を除く）のセット一覧と、これまでの最高重量
 function lastSessionOf(ex){
@@ -2115,12 +2241,12 @@ function renderPrevBar(){
     else bar.style.display='none';
     return;
   }
-  const maxW = Math.max(0, ...P.sets.map(s=>s.weight||0));
+  const topS = topSet(P.sets);
   const pv = P.sets.reduce((a,x)=>a+setVol(x),0);
   const tv = todaySets().filter(x=>x.exercise===ex).reduce((a,x)=>a+setVol(x),0);
   bar.style.display = 'block';
   bar.innerHTML = `<div class="pb-h">${pinOk?`<b>${esc(exName(ex))}</b>`:''}<span>前回（${P.days>0?`${P.days}日前`:fmtDay(P.ts)}）${pv?`計 ${pv.toLocaleString()}kg`:''}</span><span class="r">${tv?`今日 ${tv.toLocaleString()}kg`:''}</span></div>`
-    + `<div class="sd-sets">${P.sets.map(s=>`<span class="sd-set${maxW&&s.weight===maxW?' best':''}">${esc(setChip(s))}</span>`).join('')}</div>`;
+    + `<div class="sd-sets">${P.sets.map(s=>`<span class="sd-set${s===topS?' best':''}">${esc(setChip(s))}</span>`).join('')}</div>`;
 }
 function showPrevFor(ex){
   prevPinned = { ex, until: Date.now() + 45000 };
@@ -2157,6 +2283,8 @@ function renderRecord() {
 
   const body = document.getElementById('setsBody');
   const empty = document.getElementById('setsEmpty');
+  document.getElementById('setsHead').style.display = sets.length ? '' : 'none';
+  document.getElementById('sayTips').style.display = state.sets.length ? 'none' : '';   // 使い慣れた人には出さない
   if (sets.length === 0) {
     body.innerHTML = ''; if (empty) empty.style.display='block'; return;
   }
@@ -2200,8 +2328,12 @@ function renderRecord() {
   body.querySelectorAll('.set-delete').forEach(b => {
     b.onclick = (e) => {
       e.stopPropagation();
+      const gone = state.sets.find(s=>s.id===b.dataset.id);
       state.sets = state.sets.filter(s=>s.id!==b.dataset.id);
       saveState(); renderRecord(); renderSummary();
+      if (gone) toastUndo(`${exName(gone.exercise)||'記録'} ${fmtSet(gone)} を消しました`, () => {
+        state.sets.push(gone); state.sets.sort((a,b)=>a.ts-b.ts); saveState(); render();
+      });
     };
   });
   // タップで修正シートを開く（認識ミスをその場で直せるように）
@@ -2261,7 +2393,7 @@ function renderSummary() {
 
   const pl = {day:'今日',week:'今週',month:'今月'}[curPeriod];
   document.getElementById('volLabel').textContent = `${pl}の総重量`;
-  document.getElementById('bodyMapTitle').textContent = `部位別ボリューム（${pl}）`;
+  document.getElementById('bodyMapTitle').textContent = `鍛えた部位（${pl}）`;
 
   if (curPeriod === 'day') {
     document.getElementById('summaryDate').innerHTML =
@@ -2314,6 +2446,7 @@ function renderSummary() {
 
   renderBodyMap(sets);
   document.getElementById('prCard').style.display = 'none';
+  document.getElementById('shareBtn').style.display = sets.length && curPeriod==='day' ? '' : 'none';
   if (curPeriod === 'day') renderPR(sets);
   renderWeightCard();
 }
@@ -2325,25 +2458,7 @@ function renderWeightCard() {
     el.innerHTML = '<div class="weight-empty">まだ体重の記録なし</div>'; return;
   }
   const latest = ws[ws.length-1];
-  const prev = ws.length >= 2 ? ws[ws.length-2] : null;
-  const delta = prev ? latest.value - prev.value : null;
-  let deltaHtml = '';
-  if (delta !== null) {
-    const sign = delta >= 0 ? '+' : '';
-    // 増えたのが良いか悪いかは人による（増量中・減量中）。色で評価しない
-    deltaHtml = `<div class="weight-delta">前回から ${sign}${delta.toFixed(1)}kg</div>`;
-  }
-  const ld = new Date(latest.ts);
-  const dateStr = `${ld.getMonth()+1}/${ld.getDate()} ${String(ld.getHours()).padStart(2,'0')}:${String(ld.getMinutes()).padStart(2,'0')}`;
-  el.innerHTML = `
-    <div class="weight-main">
-      <span class="weight-big">${latest.value.toFixed(1)}</span>
-      <span class="weight-unit">kg</span>
-    </div>
-    <div class="weight-sub">${dateStr}</div>
-    ${deltaHtml}
-    <div id="weightSpark" class="weight-spark"></div>
-  `;
+  el.innerHTML = `<div class="weight-sub">最後の記録 ${fmtDay(latest.ts)}</div><div id="weightSpark" class="weight-spark"></div>`;
   document.getElementById('weightSpark').innerHTML = weightChartHTML();
   bindWeightRange(document.getElementById('weightSpark'), renderWeightCard);
 }
@@ -2477,9 +2592,9 @@ function workoutDays(){
 }
 function exGroupHTML(name, sets, metaExtra){
   const vol = sets.reduce((a,x)=>a+setVol(x),0);
-  const maxW = Math.max(0, ...sets.map(x=>x.weight||0));
+  const topS = topSet(sets);
   return `<div class="sd-ex"><div class="sd-ex-h"><span>${esc(name)}</span><span class="m">${metaExtra||''}${sets.length}セット${vol?' · '+vol.toLocaleString()+'kg':''}</span></div>
-    <div class="sd-sets">${sets.map(x=>`<span class="sd-set${maxW&&x.weight===maxW?' best':''}">${esc(setChip(x))}</span>`).join('')}</div></div>`;
+    <div class="sd-sets">${sets.map(x=>`<span class="sd-set${x===topS?' best':''}">${esc(setChip(x))}</span>`).join('')}</div></div>`;
 }
 // ───── 自重種目の重さ換算（体重×係数）─────
 // 適当に決めず、根拠のある数字だけを使う。根拠が無い種目（プランクなど時間の種目、レッグレイズ等）は換算しない。
@@ -2728,6 +2843,11 @@ function runCard(runs, t0){
 }
 
 // 2027年は「まず27回」。年の初めの勢いを、数えられる目標に変える
+// 27回を、バーに足していく27枚のプレートで見せる。9枚（＝週3回で3週間）ごとに大きい
+function plates27(n){
+  const k = Math.min(n, 27);
+  return `<div class="p27" role="img" aria-label="27回のうち${k}回">${Array.from({length:27},(_,i)=>`<i class="${i<k?'on':''}${(i+1)%9===0?' big':''}"></i>`).join('')}</div>`;
+}
 function count27(days){
   return days.filter(d => d.sets.length && new Date(d.ts).getFullYear()===2027).length;
 }
@@ -2737,12 +2857,12 @@ function renderHistory() {
   if (days.length === 0 && !state.weights.length) { body.innerHTML='<div class="hist-empty">まだセッション履歴なし</div>'; return; }
   const totalVol = days.reduce((a,d)=>a+d.vol,0);
   const totalSets = days.reduce((a,d)=>a+d.sets.length,0);
-  const head = `<div class="hist-sum">
+  const n27 = count27(days);
+  const head = `<div class="hist-27"><div class="h27-t"><b>${n27}</b><span>${n27>=27 ? '回　2027年の27回、達成' : '/ 27回　2027年'}</span></div>${plates27(n27)}</div>
+    <div class="hist-sum">
       <div class="hs"><div class="hs-v">${totalVol.toLocaleString()}</div><div class="hs-k">通算 kg</div></div>
       <div class="hs"><div class="hs-v">${days.length}</div><div class="hs-k">回</div></div>
       <div class="hs"><div class="hs-v">${totalSets}</div><div class="hs-k">セット</div></div></div>
-    ${(()=>{ const n=count27(days), k=Math.min(n,27); return `<div class="hist-27"><div class="h27-t">2027年、まず27回 <b>${k}</b>/27${n>27?` · 通算${n}回`:''}</div><div class="h27-bar"><i style="width:${(k/27*100).toFixed(1)}%"></i></div></div>`; })()}
-    <div class="hist-note">${(state.weights||[]).length ? BW_NOTE : '体重を記録すると、腕立て・懸垂・腹筋なども重さに換算して合計に入ります（「体重72キロ」と言うだけ）'}</div>
     <div class="hist-tabs"><button class="hist-tab${histMode==='sess'?' on':''}" data-m="sess">回ごと</button><button class="hist-tab${histMode==='ex'?' on':''}" data-m="ex">種目ごと</button><button class="hist-tab${histMode==='weight'?' on':''}" data-m="weight">体重</button></div>`;
   let html = '';
   if (histMode === 'sess') {
@@ -2786,7 +2906,8 @@ function renderHistory() {
           <div class="sess-chev">›</div></div>${detail}`;
     }).join('');
   }
-  body.innerHTML = head + html;
+  const note = histMode==='weight' ? '' : `<div class="hist-note">${(state.weights||[]).length ? BW_NOTE : '体重を記録すると、腕立て・懸垂・腹筋なども重さに換算して合計に入ります（「体重72キロ」と言うだけ）'}</div>`;
+  body.innerHTML = head + html + note;
   body.querySelectorAll('.hist-tab').forEach(b => b.onclick = () => { histMode = b.dataset.m; renderHistory(); });
   bindWeightRange(body, renderHistory);
   body.querySelectorAll('.wh-del').forEach(b => b.onclick = () => {
@@ -2939,6 +3060,8 @@ document.getElementById('copyDiag').onclick = async () => {
 };
 
 document.getElementById('settingsBtn').onclick = openSettings;
+document.getElementById('compareTheme').onchange = e => { cfg.compareTheme = e.target.value; saveCfg(); toast('変更しました','good'); };
+document.getElementById('setMyEx').onclick = () => { closeSheets(); setTimeout(()=>openPicker(null), 400); };
 document.getElementById('closeSettings').onclick = closeSheets;
 document.getElementById('saveSettings').onclick = async () => {
   cfg.apiKey=document.getElementById('apiKey').value.trim();
@@ -3034,7 +3157,7 @@ function openSetSheet(row) {
   openSheet('sheetManual');
 }
 
-document.getElementById('manualBtn').onclick = () => openSetSheet(null);
+document.getElementById('manualBtn').onclick = document.getElementById('manualBtn2').onclick = () => openSetSheet(null);
 document.getElementById('mClose').onclick = () => { editingId=null; closeSheets(); };
 
 document.getElementById('mDelete').onclick = () => {
@@ -3142,7 +3265,9 @@ function renderPicker() {
   listEl.querySelectorAll('.pk-edit').forEach(b => b.onclick = () => openMyEx(b.dataset.edit));
   listEl.querySelectorAll('.pk-item').forEach(b => {
     b.onclick = () => {
-      const fn = pkOnPick; closePicker();
+      const fn = pkOnPick;
+      if (!fn) { if ((EX_BY_NAME[b.dataset.n]||{}).my) openMyEx(b.dataset.n); return; }
+      closePicker();
       if (fn) fn(b.dataset.n);
       if(navigator.vibrate) navigator.vibrate(10);
     };
@@ -4364,6 +4489,7 @@ function onNativeError(e){
 }
 async function startNativeCapture(){
   if(!useBackend() && !cfg.apiKey){ openSettings(); toast('OpenAI APIキーを設定してください','bad'); return; }
+  if(inviteMissing()){ needInvite(); return; }
   if(useBackend() && planInfo && !planInfo.voiceAllowed){ openPlan('limit'); return; }
   try {
     if(!nativeSubs.length){
@@ -4390,6 +4516,7 @@ if(IS_NATIVE) document.addEventListener('visibilitychange', () => { if(document.
 async function startCapture(){
   if(NativeVoice) return startNativeCapture();
   if(!useBackend() && !cfg.apiKey){ openSettings(); toast('OpenAI APIキーを設定してください','bad'); return; }
+  if(inviteMissing()){ needInvite(); return; }
   if(useBackend() && planInfo && !planInfo.voiceAllowed){ openPlan('limit'); return; }
   try {
     // iOS: 音楽と共存するための制約設定
@@ -5212,11 +5339,33 @@ function showOnboarding() {
   el.style.display = 'flex';
   requestAnimationFrame(() => el.style.opacity = '1');
   // Assign handlers here: onboarding HTML lives after <script>, so must wait until shown
-  document.getElementById('onboardStartBtn').onclick = dismissOnboarding;
+  document.getElementById('onboardStartBtn').onclick = () => {
+    if (!inviteMissing()) return dismissOnboarding();
+    document.getElementById('ob1').style.display='none'; document.getElementById('ob2').style.display='';
+  };
   document.getElementById('onboardSkip').onclick = dismissOnboarding;
+  document.getElementById('obJoin').onclick = async () => {
+    const b = document.getElementById('obJoin'); b.disabled = true;
+    const err = await joinWith(document.getElementById('obCode').value); b.disabled = false;
+    document.getElementById('obErr').textContent = err;
+    if (!err) dismissOnboarding();
+  };
+  obDemo();
 }
 
+// 言った言葉が数字になる所を、そのまま見せる（説明文より早く伝わる）
+let obTimer = null;
+function obDemo(){
+  const D = [['「ベンチプレス 60キロ 10回」','<b>60</b><i>kg</i><em>×</em><b>10</b><i>回</i>','ベンチプレス'], ['「8回」','<b>60</b><i>kg</i><em>×</em><b>8</b><i>回</i>','ベンチプレス'], ['「ランニング 5キロ 30分」','<b>5</b><i>km</i>','ランニング']];
+  let i = 0; const st = document.getElementById('obStamp');
+  const step = () => { const [a,b,c] = D[i++ % D.length];
+    document.getElementById('obSay').textContent = a; document.getElementById('obNum').innerHTML = b; document.getElementById('obEx').textContent = c;
+    st.className = 'stamp'; void st.offsetWidth; st.className = 'stamp hit'; };
+  step(); clearInterval(obTimer);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) obTimer = setInterval(step, 3200);
+}
 function dismissOnboarding() {
+  clearInterval(obTimer);
   localStorage.setItem(LS_ONBOARD, '1');
   const el = document.getElementById('onboardOverlay');
   el.classList.add('out');
@@ -5592,20 +5741,35 @@ function renderJoin(){
   document.getElementById('joinGroup').style.display = useBackend() ? '' : 'none';
   document.getElementById('fbGroup').style.display = API_BASE ? '' : 'none';
   document.getElementById('joinBox').style.display = m ? 'none' : '';
+  document.getElementById('planGroup').style.display = planInfo && planInfo.plan==='beta' ? 'none' : '';
   document.getElementById('joinState').textContent = m
     ? `${m.group} に参加中（${m.name} さん）`
     : 'HUNDRED に招待された方は、届いたコードを入れてください。使った日とセット数が、招待名といっしょに開発者に見えます。種目や重さは見えません。';
 }
-function needInvite(){ stopCapture(); openSettings(); toast('招待コードを入れると使えます','bad'); }
-document.getElementById('joinBtn').onclick = async () => {
-  const el = document.getElementById('joinCode'), code = el.value.trim(); if(!code) return;
+function inviteMissing(){ return !!(useBackend() && planInfo && planInfo.inviteOnly && !planInfo.member); }
+function needInvite(){ stopCapture(); document.getElementById('ivErr').textContent=''; openSheet('sheetInvite'); }
+// 参加できたら '' を、できなければ次にどうすればいいかを返す
+async function joinWith(code){
+  code = String(code||'').trim(); if(!code) return 'コードを入れてください';
   try {
     const r = await api('/v1/join', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ code }) });
     const j = await r.json().catch(()=>({}));
-    if(r.ok){ el.value=''; planInfo = Object.assign(planInfo||{}, { member:j.member }); renderJoin(); toast(j.member.group+' に参加しました','good'); }
-    else toast({ 409:'このコードは3台で使われています', 429:'時間をおいて試してください' }[r.status] || 'コードが見つかりません','bad');
-  } catch(_) { toast('通信できませんでした','bad'); }
+    if(r.ok){ planInfo = Object.assign(planInfo||{}, { member:j.member }); renderJoin(); track('join_ok'); return ''; }
+    return { 409:'このコードは3台で使われています。使わない端末がある時はXのDMで知らせてください', 429:'何度か間違えたため止めています。時間をおいて試してください' }[r.status] || 'コードが見つかりません。届いた文字と見比べてください';
+  } catch(_) { return '通信できませんでした。電波のある所でもう一度押してください'; }
+}
+document.getElementById('joinBtn').onclick = async () => {
+  const el = document.getElementById('joinCode'), err = await joinWith(el.value);
+  if(err) toast(err.split('。')[0],'bad'); else { el.value=''; toast(planInfo.member.group+' に参加しました','good'); }
 };
+document.getElementById('ivGo').onclick = async () => {
+  const b = document.getElementById('ivGo'); b.disabled = true;
+  const err = await joinWith(document.getElementById('ivCode').value); b.disabled = false;
+  document.getElementById('ivErr').textContent = err;
+  if(!err){ closeSheets(); toast('参加しました。声で記録できます','good'); }
+};
+document.getElementById('ivClose').onclick = closeSheets;
+document.getElementById('ivX').href = 'https://x.com/' + ((window.TALKFIT_CONFIG||{}).contactX || 'TalkFit2027');
 
 // ───── 報告（フィードバック）─────
 const FB_KIND = { misheard:'聞き間違い', missed:'記録されない', hard:'使いにくい', idea:'ほしい機能', other:'その他' };
@@ -5768,47 +5932,7 @@ async function handleCheckoutReturn(){
 }
 
 // ── シェア画像：今日のトレーニングを1枚にまとめる（口コミの入口）──
-async function buildShareImage(){
-  const sets = todaySets();
-  const W=1080, H=1350, c=document.createElement('canvas'); c.width=W; c.height=H;
-  const g=c.getContext('2d');
-  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#0C0C0E'); bg.addColorStop(1,'#141a2e');
-  g.fillStyle=bg; g.fillRect(0,0,W,H);
-  const glow=g.createRadialGradient(W*0.75,H*0.2,10,W*0.75,H*0.2,700);
-  glow.addColorStop(0,'rgba(79,127,255,0.35)'); glow.addColorStop(1,'rgba(79,127,255,0)');
-  g.fillStyle=glow; g.fillRect(0,0,W,H);
-  const sans='-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif';
-  const mono='"JetBrains Mono",ui-monospace,Menlo,monospace';
-  g.fillStyle='#fff'; g.font='600 44px '+sans; g.fillText('TalkFit',90,130);
-  const d=new Date();
-  g.fillStyle='rgba(255,255,255,0.55)'; g.font='400 34px '+sans;
-  g.fillText(`${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}（${DAY[d.getDay()]}）`,90,190);
-  const vol=sets.reduce((a,s)=>a+setVol(s),0);
-  g.fillStyle='rgba(255,255,255,0.6)'; g.font='500 36px '+sans; g.fillText('今日の総重量',90,330);
-  g.fillStyle='#fff'; g.font='600 170px '+mono;
-  const vs=vol.toLocaleString(); g.fillText(vs,84,500);
-  const vw=g.measureText(vs).width; g.fillStyle='rgba(255,255,255,0.6)'; g.font='500 56px '+mono; g.fillText('kg',100+vw,500);
-  const exs=[...new Set(sets.filter(s=>s.exercise).map(s=>s.exercise))];
-  g.fillStyle='rgba(255,255,255,0.75)'; g.font='500 38px '+mono;
-  g.fillText(`${sets.length}セット · ${exs.length}種目`,90,575);
-  // 種目ごとのベスト
-  const best={};
-  for(const s of sets){ if(!s.exercise) continue; const k=s.exercise; const v=setVol(s);
-    if(!best[k]||v>best[k].v) best[k]={v,s}; }
-  const rows=Object.entries(best).sort((a,b)=>b[1].v-a[1].v).slice(0,5);
-  let y=700;
-  g.strokeStyle='rgba(255,255,255,0.10)'; g.lineWidth=2;
-  for(const [name,{s}] of rows){
-    g.fillStyle='#fff'; g.font='500 42px '+sans; g.fillText(name.length>12?name.slice(0,12)+'…':name,90,y);
-    g.fillStyle='#8FB0FF'; g.font='600 42px '+mono; const t=fmtSet(s); const tw=g.measureText(t).width; g.fillText(t,W-90-tw,y);
-    g.beginPath(); g.moveTo(90,y+34); g.lineTo(W-90,y+34); g.stroke();
-    y+=96;
-  }
-  if(!rows.length){ g.fillStyle='rgba(255,255,255,0.5)'; g.font='400 38px '+sans; g.fillText('今日はこれから。',90,y); }
-  g.fillStyle='rgba(255,255,255,0.9)'; g.font='600 40px '+sans; g.fillText('🎙 声だけで記録しました',90,H-150);
-  g.fillStyle='rgba(255,255,255,0.5)'; g.font='400 32px '+sans; g.fillText('スマホを触らない筋トレ記録 — TalkFit'+(SHARE_HOST?'  '+SHARE_HOST:''),90,H-95);
-  return await new Promise(r=>c.toBlob(r,'image/png'));
-}
+async function buildShareImage(){ return buildFinishImage(buildReport()); }   // 画像は終了画面と同じ1種類だけ
 document.getElementById('shareBtn').onclick = async () => {
   try {
     const blob = await buildShareImage();
@@ -5981,6 +6105,7 @@ function buildReport(){
   const runs = sets.filter(x=>x.km!=null), timed = runs.filter(x=>x.seconds>0);
   R.pace = timed.length ? timed.reduce((a,x)=>a+x.seconds,0)/timed.reduce((a,x)=>a+x.km,0) : null;
   if (runs.length) R.cards.unshift(runCard(runs, t0));
+  R.n27 = new Date().getFullYear()===2027 ? count27(workoutDays()) : 0;
   R.wit = finishWit(R, sets, t0); R.flow = finishFlow(R, sets, t0);
   return R;
 }
@@ -6010,12 +6135,14 @@ function showFinish(R){
     <div class="fin-hero"><div class="lab">${R.hero.lab}</div><div class="fin-vol"><span id="finVol" data-v="${R.hero.val}">0</span><small>${R.hero.unit}</small></div>
       <div class="fin-eq">${R.vol > 0 ? `${esc(cm.name)} <em>${fmtRatio(cm.ratio)}${cm.c}分</em>` : R.km ? '' : '重量の記録はありませんでした'}</div>
       ${cm.next && R.vol > 0 ? `<div class="fin-next">あと ${cm.next.need.toLocaleString()}kg で ${esc(cm.next.name)} 1${cm.next.c}分</div>` : ''}</div>
+    ${R.n27 ? `<div class="fin-27"><div class="lab">2027年 ${R.n27}回目${R.n27<27?`（27回まで、あと${27-R.n27}回）`:R.n27===27?'　27回達成':''}</div>${plates27(R.n27)}</div>` : ''}
     <div class="fin-tiles"><div class="fin-tile"><div class="v">${R.sets}</div><div class="k">セット</div></div>
       <div class="fin-tile"><div class="v">${!R.reps && R.pace ? fmtPace(R.pace) : R.reps}</div><div class="k">${!R.reps && R.pace ? '1kmあたり' : '総レップ'}</div></div>
       <div class="fin-tile"><div class="v">${R.durMin >= 1 ? fmtMS(R.durMin*60).replace(/^(\d+):(\d+)$/, '$1分') : '—'}</div><div class="k">所要時間</div></div></div>
-    <div id="finCards">${rankedCards(R).map(cardHTML).join('')}</div>
     ${API_BASE ? `<div class="fin-ask" id="finAsk"><div class="q">今日の聞き取りはどうでしたか？</div><div class="chips"><button data-r="3">ばっちり</button><button data-r="2">惜しい</button><button data-r="1">ダメだった</button></div></div>` : ''}
-    <div class="fin-actions"><button class="fin-share" id="finShare">この結果をシェア</button><button class="fin-close" id="finClose">閉じる</button></div>`;
+    <div id="finCards" class="fold">${rankedCards(R).map(cardHTML).join('')}</div>
+    ${rankedCards(R).length > 2 ? `<button class="fin-more" id="finMore">ほかの数字も見る</button>` : ''}
+    <div class="fin-actions"><button class="fin-share" id="finShare">結果をシェア</button><button class="fin-close" id="finClose">閉じる</button></div>`;
   el.style.display = 'block';
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('vis')));
   el.scrollTop = 0;
@@ -6024,6 +6151,8 @@ function showFinish(R){
   rememberWit(R.wit.id);
   (function tick(t){ const p = Math.min(1, (t-t0)/1100), e = 1-Math.pow(1-p,3); num.textContent = (whole ? Math.round(target*e) : Math.round(target*e*100)/100).toLocaleString(); if(p<1) requestAnimationFrame(tick); })(t0);
   document.getElementById('finClose').onclick = closeFinish;
+  const more = document.getElementById('finMore');
+  if (more) more.onclick = () => { document.getElementById('finCards').classList.remove('fold'); more.remove(); };
   document.getElementById('finShare').onclick = shareFinish;
   const ask = document.getElementById('finAsk');
   if(ask) ask.onclick = ev => {
@@ -6082,32 +6211,30 @@ function wrapJa(g, text, x, y, maxW, lh, maxLines){
 async function buildFinishImage(R){
   const W=1080, H=1350, c=document.createElement('canvas'); c.width=W; c.height=H;
   const g=c.getContext('2d');
-  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#0C0C0E'); bg.addColorStop(1,'#141a2e'); g.fillStyle=bg; g.fillRect(0,0,W,H);
-  const glow=g.createRadialGradient(W*0.85,0,10,W*0.85,0,900); glow.addColorStop(0,'rgba(79,127,255,0.45)'); glow.addColorStop(1,'rgba(79,127,255,0)'); g.fillStyle=glow; g.fillRect(0,0,W,H);
-  const glow2=g.createRadialGradient(0,H*0.35,10,0,H*0.35,700); glow2.addColorStop(0,'rgba(123,92,255,0.28)'); glow2.addColorStop(1,'rgba(123,92,255,0)'); g.fillStyle=glow2; g.fillRect(0,0,W,H);
+  try { await document.fonts.load('700 100px "Barlow Condensed"'); } catch(_) {}
+  g.fillStyle='#000'; g.fillRect(0,0,W,H);
   const sans='-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",system-ui,sans-serif';
-  const mono='"JetBrains Mono",ui-monospace,Menlo,monospace';
-  g.fillStyle='rgba(243,241,236,0.6)'; g.font='500 34px '+sans; g.fillText(R.dateStr,90,150);
-  g.fillStyle='#fff'; g.font='700 64px '+sans; let y=wrapJa(g,R.head,90,290,W-180,84,2);
+  const mono='"Barlow Condensed","Arial Narrow",sans-serif';
+  g.fillStyle='rgba(243,241,236,0.6)'; g.font='500 34px '+sans; g.fillText(R.dateStr,90,120);
+  g.fillStyle='#fff'; g.font='700 64px '+sans; let y=wrapJa(g,R.head,90,220,W-180,84,2);
   g.fillStyle='rgba(255,255,255,0.6)'; g.font='400 34px '+sans; y=wrapJa(g,(R.wit&&R.wit.text)||R.sub,90,y+6,W-180,50,2);
-  g.fillStyle='rgba(255,255,255,0.6)'; g.font='500 32px '+sans; g.fillText(R.hero.lab,90,y+70);
-  g.fillStyle='#fff'; g.font='600 190px '+mono; const vs=R.hero.val.toLocaleString(); g.fillText(vs,84,y+250);
-  const vw=g.measureText(vs).width; g.fillStyle='rgba(255,255,255,0.6)'; g.font='500 60px '+mono; g.fillText(R.hero.unit,104+vw,y+250);
+  g.fillStyle='rgba(255,255,255,0.6)'; g.font='500 32px '+sans; g.fillText(R.hero.lab,90,y+50);
+  g.fillStyle='#fff'; g.font='700 270px '+mono; const vs=R.hero.val.toLocaleString(); g.fillText(vs,84,y+280);
+  const vw=g.measureText(vs).width; g.fillStyle='rgba(255,255,255,0.6)'; g.font='600 60px '+sans; g.fillText(R.hero.unit,104+vw,y+280);
   const cm=R.cmp;
-  if(R.vol>0){ g.fillStyle='#fff'; g.font='600 46px '+sans; const lead=cm.name+'  ', lw=g.measureText(lead).width; g.fillText(lead,90,y+340);
-  g.fillStyle='#FFD60A'; g.fillText(`${fmtRatio(cm.ratio)}${cm.c}分`,90+lw,y+340); }
+  if(R.vol>0){ g.fillStyle='#fff'; g.font='600 46px '+sans; const lead=cm.name+'  ', lw=g.measureText(lead).width; g.fillText(lead,90,y+365);
+  g.fillStyle='#F3F1EC'; g.fillText(`${fmtRatio(cm.ratio)}${cm.c}分`,90+lw,y+365); }
   // 3つの数字
   const tiles=[[R.sets,'セット'],!R.reps && R.pace ? [fmtPace(R.pace),'1kmあたり'] : [R.reps,'総レップ'],[R.durMin>=1?Math.round(R.durMin)+'分':'—','所要時間']];
-  tiles.forEach(([v,k],i)=>{ const x=90+i*300; g.fillStyle='rgba(255,255,255,0.07)'; g.beginPath(); g.roundRect(x,y+400,270,130,18); g.fill();
-    g.fillStyle='#fff'; g.font='600 52px '+mono; g.fillText(String(v),x+24,y+468); g.fillStyle='rgba(255,255,255,0.55)'; g.font='400 26px '+sans; g.fillText(k,x+24,y+510); });
-  // 知的好奇心を刺激する2行（仕事量・推定1RM）
-  let yy=y+610; g.font='500 36px '+sans;
-  const lines=[];
-  const w=R.cards.find(x=>x.id==='work'); if(w) lines.push(w.big);
-  const e=R.cards.find(x=>x.id==='e1rm'); if(e) lines.push(e.big);
-  for(const t of lines.slice(0,2)){ g.fillStyle='#8FB0FF'; g.fillText('▍',90,yy); g.fillStyle='rgba(255,255,255,0.88)'; yy=wrapJa(g,t,130,yy,W-220,50,2)+14; }
-  g.fillStyle='rgba(255,255,255,0.9)'; g.font='600 38px '+sans; g.fillText('🎙 声だけで記録しました',90,H-130);
-  g.fillStyle='rgba(255,255,255,0.5)'; g.font='400 30px '+sans; g.fillText('スマホを触らない筋トレ記録 — TalkFit'+(SHARE_HOST?'  '+SHARE_HOST:''),90,H-80);
+  tiles.forEach(([v,k],i)=>{ const x=90+i*300; g.fillStyle='rgba(255,255,255,0.07)'; g.beginPath(); g.roundRect(x,y+410,270,130,18); g.fill();
+    g.fillStyle='#fff'; g.font='600 60px '+mono; g.fillText(String(v),x+24,y+478); g.fillStyle='rgba(255,255,255,0.55)'; g.font='400 26px '+sans; g.fillText(k,x+24,y+520); });
+  // 2027年の27枚のプレート
+  if(R.n27){ const by=y+650, w=(W-180-26*8)/27;
+    g.fillStyle='#242424'; g.fillRect(0,by-3,W,6);
+    for(let i=0;i<27;i++){ const h=(i+1)%9===0?150:96; g.fillStyle=i<R.n27?'#F3F1EC':'#33332f'; g.beginPath(); g.roundRect(90+i*(w+8),by-h/2,w,h,5); g.fill(); }
+    g.fillStyle='#9C9B96'; g.font='500 32px '+sans; g.fillText(`2027年 ${R.n27}回目`,90,by+122); }
+  g.fillStyle='#F3F1EC'; g.font='700 38px '+sans; g.fillText('TalkFit',90,H-60);
+  g.fillStyle='#9C9B96'; g.font='400 30px '+sans; g.fillText('言うだけの筋トレ記録',260,H-60);
   return await new Promise(r=>c.toBlob(r,'image/png'));
 }
 async function shareFinish(){
@@ -6115,7 +6242,7 @@ async function shareFinish(){
     const R = lastReport; if (!R) return;
     const blob = await buildFinishImage(R);
     const file = new File([blob], 'talkfit-result.png', { type:'image/png' });
-    const text = `${R.hero.lab} ${R.hero.val.toLocaleString()}${R.hero.unit}${R.vol>0 ? `（${R.cmp.name} ${fmtRatio(R.cmp.ratio)}${R.cmp.c}分）` : ''}。声だけで記録。 #TalkFit #筋トレ記録`;
+    const text = `${R.hero.lab} ${R.hero.val.toLocaleString()}${R.hero.unit}${R.vol>0 ? `（${R.cmp.name} ${fmtRatio(R.cmp.ratio)}${R.cmp.c}分）` : ''}。 #TalkFit #筋トレ記録`;
     track('share_card');
     if (navigator.canShare && navigator.canShare({ files:[file] })) await navigator.share({ files:[file], text });
     else { const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='talkfit-result.png'; a.click(); toast('画像を保存しました','good'); }
@@ -6127,7 +6254,7 @@ function renderLearnProfile(){
   const el = document.getElementById('learnProfile'); if (!el) return;
   const p = learnStore().pace, r = restStats(), top = personalStats().top.slice(0,5);
   const lines = [];
-  lines.push(`話し終わりの待ち時間：<b>${paceTail()}ms</b>` + (p && p.total ? `（${p.early}回途中で切れたため調整・${p.total}回の発話から学習）` : '（初期値・使うほど自分の間に合います）'));
+  lines.push(`話し終わりを待つ長さ：<b>${(paceTail()/1000).toFixed(2)}秒</b>` + (p && p.total ? `（${p.early}回途中で切れたため調整・${p.total}回の発話から学習）` : '（初期値・使うほど自分の間に合います）'));
   lines.push(`セット間の休憩：` + (r.med ? `<b>${fmtMS(r.med)}</b>（中央値・${r.all.length}回分）` : '記録がたまると表示されます'));
   lines.push(`よくやる種目：` + (top.length ? `<b>${top.map(esc).join(' / ')}</b>` : 'まだありません'));
   el.innerHTML = lines.map(l=>`<div>${l}</div>`).join('');
@@ -6180,72 +6307,22 @@ if(IS_NATIVE) drainNative();
 <div class="finish" id="finish" style="display:none"><div class="fin-inner" id="finInner"></div></div>
 <!-- Onboarding Overlay (shown on first launch only) -->
 <div class="onboard-overlay" id="onboardOverlay" style="display:none;">
-
-  <div class="onboard-logo">
-    <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
-      <rect x="5" y="11" width="2.4" height="10" rx="1.2" fill="white"/>
-      <rect x="2.5" y="13.5" width="2" height="5" rx="1" fill="white"/>
-      <rect x="24.6" y="11" width="2.4" height="10" rx="1.2" fill="white"/>
-      <rect x="27.5" y="13.5" width="2" height="5" rx="1" fill="white"/>
-      <path d="M7.4 16 L10 16 L11 12 L13 20 L15 14 L17 18 L19 13 L21 17 L22.6 16 L24.6 16"
-            stroke="white" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-    TalkFit
+  <div class="ob" id="ob1">
+    <div class="ob-name">TalkFit</div>
+    <div class="ob-demo" aria-hidden="true"><div class="ob-say" id="obSay"></div><div class="stamp" id="obStamp"><span class="st-v" id="obNum"></span></div><div class="ob-ex" id="obEx"></div></div>
+    <h1>セットが終わったら、<br>言うだけ。</h1>
+    <p>種目・重さ・回数が記録されます。続けて同じ種目なら「10回」だけで大丈夫。記録できると短い音が鳴ります。</p>
+    <button class="btn-primary" id="onboardStartBtn">はじめる</button>
   </div>
-  <div class="onboard-sub">声で話すだけで自動記録。<br>スマホを触らなくていい筋トレアプリ。</div>
-
-  <div class="onboard-steps">
-
-    <!-- Step 1 -->
-    <div class="onboard-step">
-      <div class="onboard-step-tag">基本</div>
-      <div class="onboard-step-title">種目・重量・回数を声で</div>
-      <div class="onboard-bubble">
-        <span class="onboard-bubble-icon">🎙️</span>
-        ベンチプレス　80キロ　10回
-      </div>
-      <div class="onboard-arrow">記録される内容</div>
-      <div class="onboard-result">
-        <span class="onboard-tag">ベンチプレス</span>
-        <span class="onboard-tag">80kg</span>
-        <span class="onboard-tag">×10</span>
-      </div>
-    </div>
-
-    <!-- Step 2 -->
-    <div class="onboard-step">
-      <div class="onboard-step-tag">省略OK</div>
-      <div class="onboard-step-title">種目は言わなくていい</div>
-      <div class="onboard-bubble">
-        <span class="onboard-bubble-icon">🎙️</span>
-        80キロ　8回
-      </div>
-      <div class="onboard-arrow">前の種目が引き継がれる</div>
-      <div class="onboard-result">
-        <span class="onboard-tag">ベンチプレス</span>
-        <span class="onboard-tag">80kg</span>
-        <span class="onboard-tag">×8</span>
-      </div>
-      <div class="onboard-desc">「同じで10回」「また10回」なども通じます</div>
-    </div>
-
-    <!-- Step 3 -->
-    <div class="onboard-step">
-      <div class="onboard-step-tag">ポイント</div>
-      <div class="onboard-step-title">画面を見なくて大丈夫</div>
-      <div class="onboard-desc" style="margin-top:0;">
-        「声で記録を始める」を押したら、あとはセット間に声で言うだけ。<br><br>
-        ✅ &nbsp;ポケットに入れたまま使える<br>
-        ✅ &nbsp;音楽を流しながらでもOK<br>
-        ✅ &nbsp;記録できたら短い音で通知
-      </div>
-    </div>
-
+  <div class="ob" id="ob2" style="display:none">
+    <div class="ob-name">TalkFit</div>
+    <h1>招待コードを<br>入れてください</h1>
+    <p>届いたコードを入れると、声の記録が使えます。使った日とセット数だけが開発者に見えます。種目や重さは見えません。</p>
+    <input class="form-input iv-in" id="obCode" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" aria-label="招待コード" aria-describedby="obErr"/>
+    <div class="iv-err" id="obErr" role="alert"></div>
+    <button class="btn-primary" id="obJoin">参加する</button>
+    <button class="btn-secondary" id="onboardSkip">あとで入れる（手で入力はできます）</button>
   </div>
-
-  <button class="onboard-start-btn" id="onboardStartBtn">はじめる</button>
-  <div class="onboard-skip" id="onboardSkip">スキップ</div>
-
 </div>
 
 </body>

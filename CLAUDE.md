@@ -17,6 +17,7 @@
 - `tests/finish.py`（結果画面・学習・種目の誤切り替え）、`tests/gym.py`（ジム検証の再発防止：復唱・軽めスタート・声で終了・前回・履歴）
 - `tests/capture.py`（ジムの騒音・金属音の中で、話し始めが欠けずに1発話1回だけ送られるか。偽マイク）
 - `tests/menu.py`（ランニング・自分のメニュー・種目の絞り込み・体重とペースの推移・開くたびの言葉・終了時の一言。`DATE=2027-01-01` で日付を変えられる）
+- `tests/ux.py`（初回→招待コード→記録の流れ、元に戻す、設定の並び、小さいiPhone）
 - `tests/coach.py`（コーチ：いつものセット数・重さ・順番・呼び方から、あと何セット・次の種目・持ち時間のメニュー・気づきを出す）
 - `marketing/` — Xの投稿予定（posts.json）と自動投稿（post_x.py、`.github/workflows/x-post.yml` が毎朝7:30）。フォロー・いいね・返信の自動化は規約違反なのでしない
 - `docs/DESIGN.md` — 見た目の方針（Plate：記録画面は5つだけ、色・文字・言葉の決まり）
@@ -36,7 +37,7 @@
 - 費用の天井：全員合計で1日 `MAX_TOTAL_SEC_PER_DAY`（36000秒＝約$2.7）。`INVITE_ONLY="1"` で招待コードのある人だけに絞れる（GitHub の Variables で変更）
 - テストは本番のサーバーにつながない（e2e は config.js の apiBase をローカルに差し替える）
 - 計測イベント名は Worker の `EVENT_NAMES` に追加しないと捨てられる
-- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py`、`python3 tests/coach.py`、`python3 tests/menu.py` を通す
+- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py`、`python3 tests/coach.py`、`python3 tests/menu.py`、`python3 tests/ux.py` を通す
 - 認識のヒント文（whisperPrompt）は「いまの種目名」だけ。種目の一覧や数字の例文を入れない（騒音下では一覧の語が発話の代わりに書き起こされ、「60キロ8回」が「腕立て伏せ8回」になった）
 - Web版のハンズフリーは PCM 方式（`pcmStep`/`pcmFinish`）：マイクの音を途切れなく持ち、声の区間だけを直前0.6秒ごと16kHz WAVで送る。MediaRecorder を区切りごとに作り直す方式は、その間に話し始めが落ちる（80キロ→10キロ）ので使わない（音声エンジンが無い端末だけの予備）
 - 声の大きさは3フレーム続いた音で測る（一瞬の金属音を基準にすると直後の声が切れる）。声が0.3秒未満（3フレーム以下）の区間は物音として送らない。話し終わりの後の無音は0.25秒だけ残して送る
@@ -66,6 +67,10 @@
 - グラフは `trendHTML` に集約。なぞるとその日の値。青は最高記録だけ。体重は点＝その日、線＝7日平均で、増減を良し悪しの色で示さない
 - 開くたびの言葉（`QUOTES`）：出どころの確かな古い言葉と自作だけ。言った人が怪しい名言は足さない。筋トレ中（最後の記録から90分以内・録音中）は出さない
 - 終了時の一言（`finishWit`）は記録から言えることだけ、責めない、直近12回と同じ言い回しは避ける。その下の1行（`finishFlow`）でこれまでの流れ
+- 記録画面のマイクは画面の下に固定（`.listen` は sticky）。招待制で未参加なら、録音を始める前に `needInvite` で招待コードを聞く（話した後に断らない）
+- 設定の表に出すのは、ふだん使う物だけ。聞き取りの調整・検証レポート・診断ログ・APIキーは「聞き取りの調整・くわしい記録」（`#advSet`）の中
+- 2027年の27回は27枚のプレート（`plates27`）。履歴・終了画面・シェア画像・紹介ページで同じ形
+- 紹介ページ `lp/` はアプリと同じ見た目。画面写真 `lp/img/` は実際のアプリに見本の記録を入れて撮ったもの。アプリの見た目を変えたら撮り直す
 - テストの時計は15時に固定する（0時台に走らせると「今日」が昨日になる）
 - コミットメッセージは日本語で、なぜ変えたかを書く
 
