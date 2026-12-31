@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=40"></script>
+<script src="config.js?v=41"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1237,6 +1237,13 @@ body { font-variant-numeric: tabular-nums; }
     <div class="learn-list" id="insightPrefs" style="margin-top:8px"></div>
   </div>
   <div class="form-group">
+    <label class="form-label">記録の持ち出し</label>
+    <div class="form-help">アプリのURLが変わる時や、iPhoneアプリ版に移る時に使います。元の画面でコピーし、新しい画面で貼り付けてください。今ある記録は消えず、同じ記録は二重になりません。</div>
+    <button class="btn-secondary" id="exportData" style="margin-top:8px;">記録をコピー</button>
+    <textarea class="form-input" id="importText" rows="3" placeholder="コピーした記録をここに貼り付け" style="margin-top:8px;"></textarea>
+    <button class="btn-secondary" id="importData" style="margin-top:8px;">貼り付けた記録を取り込む</button>
+  </div>
+  <div class="form-group">
     <label class="form-label">検証レポート</label>
     <div class="vs-list" id="verifyList"></div>
     <div class="form-help">録音を始めてから止めるまでを1回として、精度・学習・速さ・止まった時間を出します。○△×の目安は「docs/VALIDATION.md」と同じです。</div>
@@ -1299,7 +1306,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 40; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 41; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2555,6 +2562,46 @@ function renderLearnList(){
   });
 }
 function openSettings() { fillSettingsForm(); openSheet('sheetSettings'); }
+
+// ───── 記録の持ち出し ─────
+// localStorage はURL（オリジン）ごとに別なので、URLの変更やアプリ版への移行では記録が付いてこない。
+// 設定（APIキーを含む cfg）は入れない。記録・体重・学習だけを渡す
+function exportText(){
+  return JSON.stringify({ app:'talkfit', v:1, at:Date.now(), sets:state.sets, sessions:state.sessions,
+    weights:state.weights, lastWeightBy:state.lastWeightBy, learn:state.learn||null });
+}
+function importText(txt){
+  let d; try { d = JSON.parse(String(txt).trim()); } catch(_) { return null; }
+  if(!d || d.app !== 'talkfit' || !Array.isArray(d.sets)) return null;
+  const okTs = x => x && isFinite(x.ts);
+  const merge = (cur, add, key) => {
+    const seen = new Set(cur.map(key)); let n = 0;
+    for(const x of (Array.isArray(add) ? add : [])) { const k = key(x); if(seen.has(k)) continue; seen.add(k); cur.push(x); n++; }
+    return n;
+  };
+  const sets = d.sets.filter(x => okTs(x) && typeof x.exercise === 'string');
+  const n = merge(state.sets, sets, x => x.ts + '|' + x.exercise);
+  state.sets.sort((a,b) => a.ts - b.ts);
+  merge(state.sessions, d.sessions, x => JSON.stringify(x));
+  merge(state.weights, (Array.isArray(d.weights) ? d.weights : []).filter(okTs), x => x.ts + '|' + x.value);
+  state.weights.sort((a,b) => a.ts - b.ts);
+  state.lastWeightBy = Object.assign({}, d.lastWeightBy, state.lastWeightBy);
+  if(d.learn && !state.learn) state.learn = d.learn;
+  saveState();
+  return n;
+}
+document.getElementById('exportData').onclick = async () => {
+  if(!state.sets.length && !state.weights.length) { toast('まだ記録がありません','bad'); return; }
+  const txt = exportText();
+  try { await navigator.clipboard.writeText(txt); toast(state.sets.length+'セットの記録をコピーしました','good'); }
+  catch(e){ document.getElementById('importText').value = txt; toast('下の欄に出しました。長押しでコピーしてください','bad'); }
+};
+document.getElementById('importData').onclick = () => {
+  const el = document.getElementById('importText'), n = importText(el.value);
+  if(n === null) { toast('記録を読み取れませんでした','bad'); return; }
+  el.value = ''; toast(n ? n+'セットを取り込みました' : '新しい記録はありませんでした','good');
+  setTimeout(()=>location.reload(), 900);   // 全画面を新しい記録で描き直す
+};
 
 document.getElementById('copyVerify').onclick = async () => {
   if(IS_NATIVE && vs) await vsPullNative();

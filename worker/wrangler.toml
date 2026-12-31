@@ -28,7 +28,7 @@ TRANSCRIBE_MODEL = "gpt-4o-transcribe"
 PARSE_MODEL = "claude-haiku-5-5"
 # アプリ・LPを置くオリジン（カンマ区切り）
 # capacitor://localhost は iPhone アプリ版
-ALLOWED_ORIGINS = "https://gfe25.github.io,capacitor://localhost"
+ALLOWED_ORIGINS = "https://tf2027.github.io,capacitor://localhost"
 # Stripe の Payment Link と顧客ポータル（ダッシュボードで作成して貼る）
 PAYMENT_LINK_MONTHLY = ""
 PAYMENT_LINK_YEARLY = ""

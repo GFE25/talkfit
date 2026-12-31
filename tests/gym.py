@@ -281,6 +281,18 @@ with sync_playwright() as p:
     pg.evaluate("musicHist=[]; for(let i=0;i<100;i++) musicHist.push(i%10<6?20:2)")
     check('音楽の大きさは直近の中央値（声より小さい山は声とみなさない）', pg.evaluate('musicLevel()') == 20)
 
+    print('記録の持ち出し')
+    seed(pg, [S(1, 'ベンチプレス', 60, 8, 3*DAY), S(2, 'ベンチプレス', 80, 8, 2*DAY)])
+    pg.evaluate("state.weights=[{ts:%d, value:70}]; saveState()" % (now - 5*DAY))
+    out = pg.evaluate('exportText()')
+    check('APIキーは持ち出しに入らない', 'sk-x' not in out and 'apiKey' not in out)
+    check('同じ記録を取り込んでも増えない', pg.evaluate('t=>importText(t)', out) == 0 and pg.evaluate('state.sets.length') == 2)
+    seed(pg, [S(3, 'スクワット', 100, 5, 1*DAY)])
+    check('別の端末に取り込むと足される', pg.evaluate('t=>importText(t)', out) == 2)
+    pg.reload(); pg.wait_for_timeout(400)
+    check('読み直しても残り、日付順で、体重も移る', pg.evaluate("[state.sets.map(x=>x.exercise+x.weight).join(), state.weights.length]") == ['ベンチプレス60,ベンチプレス80,スクワット100', 1], pg.evaluate("state.sets.map(x=>x.exercise+x.weight).join()"))
+    check('壊れた文字は取り込まない', pg.evaluate("importText('abc')") is None and pg.evaluate('state.sets.length') == 3)
+
     check('ページエラーなし', not errors, errors[:3])
     b.close()
 print(f'\n{passed} passed, {failed} failed')

@@ -22,7 +22,7 @@
 
 ## 3. GitHub に鍵を登録
 
-https://github.com/GFE25/talkfit/settings/secrets/actions/new を開き、1つずつ「Name」と「Secret」を入れて登録。
+https://github.com/TF2027/talkfit/settings/secrets/actions/new を開き、1つずつ「Name」と「Secret」を入れて登録。
 
 | Name | 中身 |
 |---|---|
@@ -36,7 +36,7 @@ https://github.com/GFE25/talkfit/settings/secrets/actions/new を開き、1つ�
 
 ## 4. 公開ボタンを押す
 
-https://github.com/GFE25/talkfit/actions/workflows/deploy-api.yml →「Run workflow」→「Run workflow」
+https://github.com/TF2027/talkfit/actions/workflows/deploy-api.yml →「Run workflow」→「Run workflow」
 
 3〜5分で緑のチェックが付けば完了です。実行結果の画面にサーバーのURLと管理画面のURLが表示されます。
 アプリの接続先は自動で書き換わり、数分後にはAPIキーなしで動くようになります。
@@ -48,10 +48,10 @@ https://github.com/GFE25/talkfit/actions/workflows/deploy-api.yml →「Run work
 審査に1〜3日かかるので、無料体験だけで公開を始めてから進めて問題ありません。決済リンクが無い間、アプリの課金画面は「まもなく受付開始」と表示されます。
 
 1. https://dashboard.stripe.com/register で登録 → 本人確認・口座登録
-   （ウェブサイトURL：`https://gfe25.github.io/talkfit/lp/`、特商法表記：`https://gfe25.github.io/talkfit/legal/tokushoho.html`）
+   （ウェブサイトURL：`https://tf2027.github.io/talkfit/lp/`、特商法表記：`https://tf2027.github.io/talkfit/legal/tokushoho.html`）
 2. 商品カタログ →「TalkFit Pro」を作成し、価格を2つ：**¥680 毎月**、**¥5,800 毎年**
 3. それぞれ「支払いリンク」を作成
-   - 「支払い後」→「ウェブサイトにリダイレクト」→ `https://gfe25.github.io/talkfit/?checkout=success`
+   - 「支払い後」→「ウェブサイトにリダイレクト」→ `https://tf2027.github.io/talkfit/?checkout=success`
    - 「プロモーションコードを許可」をオン（トレーナー向けの無料クーポンに使う）
 4. 設定 → Billing → カスタマーポータル を有効化（解約は「請求期間の終了時」）。ログインリンクを控える
 5. 開発者 → Webhook →「送信先を追加」
@@ -59,8 +59,8 @@ https://github.com/GFE25/talkfit/actions/workflows/deploy-api.yml →「Run work
    - イベント：`checkout.session.completed` / `customer.subscription.updated` / `customer.subscription.deleted`
    - 作成後に表示される署名シークレット（whsec_…）を控える
 6. GitHub に登録
-   - Secrets（https://github.com/GFE25/talkfit/settings/secrets/actions/new）：`STRIPE_WEBHOOK_SECRET` = whsec_…
-   - Variables（https://github.com/GFE25/talkfit/settings/variables/actions/new）：
+   - Secrets（https://github.com/TF2027/talkfit/settings/secrets/actions/new）：`STRIPE_WEBHOOK_SECRET` = whsec_…
+   - Variables（https://github.com/TF2027/talkfit/settings/variables/actions/new）：
      `PAYMENT_LINK_MONTHLY` / `PAYMENT_LINK_YEARLY` / `PORTAL_URL` = 3と4のURL
 7. もう一度「公開ボタン」（手順4）を押す
 

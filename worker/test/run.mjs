@@ -155,8 +155,8 @@ try {
   check('管理ダッシュボード表示', r.ok && (await r.text()).includes('TalkFit 管理'));
 
   console.log('CORS');
-  r = await fetch(base + '/v1/me', { method: 'OPTIONS', headers: { Origin: 'https://gfe25.github.io' } });
-  check('プリフライト許可', r.status === 204 && r.headers.get('access-control-allow-origin') === 'https://gfe25.github.io');
+  r = await fetch(base + '/v1/me', { method: 'OPTIONS', headers: { Origin: 'https://tf2027.github.io' } });
+  check('プリフライト許可', r.status === 204 && r.headers.get('access-control-allow-origin') === 'https://tf2027.github.io');
 } catch (e) {
   fail++; console.log('例外', e); console.log(wlog.slice(-3000));
 } finally {

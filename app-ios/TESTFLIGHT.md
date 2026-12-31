@@ -35,7 +35,7 @@ Mac も Xcode も使わずに、自分の iPhone（と友人の iPhone）にア�
    - 「APIキーをダウンロード」（`.p8` ファイル。**1回しかダウンロードできない**）
    - 画面に出る「Issuer ID」と、そのキーの「キーID」を控える
 2. [developer.apple.com/account](https://developer.apple.com/account) の「メンバーシップの詳細」で「チームID」（英数字10文字）を控える
-3. GitHub の [talkfit リポジトリ](https://github.com/GFE25/talkfit) →「Settings」→「Secrets and variables」→「Actions」→「New repository secret」で4つ登録
+3. GitHub の [talkfit リポジトリ](https://github.com/TF2027/talkfit) →「Settings」→「Secrets and variables」→「Actions」→「New repository secret」で4つ登録
 
 | Name | 入れるもの |
 |---|---|
