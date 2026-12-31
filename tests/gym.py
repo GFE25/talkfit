@@ -267,7 +267,7 @@ with sync_playwright() as p:
     n0 = pg.evaluate('state.sets.length')
     say(pg, '体重72キロ')
     check('「体重72キロ」は体重の記録（セットにしない）', pg.evaluate('state.weights[state.weights.length-1].value') == 72 and pg.evaluate('state.sets.length') == n0)
-    pg.evaluate("window._snd=0; { const o=sndNote; sndNote=function(...x){ window._snd++; return audioCtx ? o(...x) : null; }; } void 0")   // 鳴らした音を数える
+    pg.evaluate("window._snd=0; { const o=sndNote; sndNote=function(...x){ window._snd++; return audioCtx ? o(...x) : null; }; } void 0")   # 鳴らした音を数える
     pg.evaluate("vs.miss=0")
     say(pg, 'ベンチプレス16キロ')
     pg.wait_for_timeout(3300)
