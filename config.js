@@ -2,7 +2,7 @@
 window.TALKFIT_CONFIG = {
   // Cloudflare Worker をデプロイした後に表示されるURL（例 'https://talkfit-api.xxxx.workers.dev'）
   // 空のままだと、アプリは「開発者向け」に入れたAPIキーで直接動く（従来動作）
-  apiBase: '',
+  apiBase: 'https://talkfit-api.talkfit-ef9c86.workers.dev',
   // シェア画像に載せる短いURL（独自ドメインを取ったら 'talkfit.jp' など）
   shareHost: '',
   // 規約・特商法表記に載る運営者情報（公開されます）
