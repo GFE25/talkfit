@@ -72,9 +72,9 @@ rm -f "${RUNNER_TEMP:-/tmp}/secrets.json"
 
 # ── 6. 動作確認 ──
 ok=""
-for i in $(seq 1 20); do
+for i in $(seq 1 60); do
   if curl -fsS "${URL}/health" | grep -q '"ok":true'; then ok=1; break; fi
-  sleep 3
+  sleep 5
 done
 [ -n "$ok" ] || fail "公開はできましたが ${URL}/health が応答しません。数分後に再実行してください"
 say "サーバー公開 OK: ${URL}"
