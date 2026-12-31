@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=42"></script>
+<script src="config.js?v=43"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1161,9 +1161,8 @@ body { font-variant-numeric: tabular-nums; }
   <div class="form-group">
     <label class="form-label">Whisperモデル</label>
     <select class="form-select" id="model">
-      <option value="gpt-4o-transcribe">gpt-4o-transcribe（推奨・最高精度）</option>
-      <option value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe（速い・安価）</option>
-      <option value="whisper-1">whisper-1（旧方式）</option>
+      <option value="gpt-transcribe">gpt-transcribe（推奨）</option>
+      <option value="gpt-4o-transcribe">gpt-4o-transcribe（2027年2月26日まで）</option>
     </select>
   </div>
   <div class="form-group">
@@ -1306,7 +1305,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 42; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 43; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1596,7 +1595,7 @@ const DEF_CFG = {
   apiKey:'',        // OpenAI（Whisper音声認識用）
   claudeKey:'',     // Claude（発話解析用）
   // whisper-1 は日本語の数字（十八と八十など）を取り違えやすい。
-  model:'gpt-4o-transcribe',
+  model:'gpt-transcribe',
   // 無音判定は短いほど反応が速い。700msあれば「ベンチプレス80キロ10回」の
   // 途中の息継ぎでは切れず、言い終わりからの待ち時間は体感で半減する。
   silenceMs:700, volThr:12, volThrMode:'floor', lang:'ja', aliases:'', musicMode:'on', debugMode:'off',
@@ -1625,11 +1624,8 @@ if ((savedCfg.cfgVer||0) < 12) { cfg.silenceMs = DEF_CFG.silenceMs; saveCfg(); }
 // 常時録音方式への切り替え。既定値だけ変えても、すでに 'ptt' を保存している
 // 端末には一生届かない（保存値が既定値に勝つ）。一度だけ上書きする。
 if ((savedCfg.cfgVer||0) < 13) { cfg.micMode = DEF_CFG.micMode; cfg.cfgVer = 13; saveCfg(); }
-// 認識モデルの既定を whisper-1 → gpt-4o-transcribe に。自分で選び直した人の設定は以後尊重する
-if ((savedCfg.cfgVer||0) < 14) {
-  if (!savedCfg.model || savedCfg.model === 'whisper-1') cfg.model = DEF_CFG.model;
-  cfg.cfgVer = 14; saveCfg();
-}
+// 旧モデル（whisper-1・gpt-4o 系）は 2027-02-26 に終了するため、一度だけ gpt-transcribe に移す
+if ((savedCfg.cfgVer||0) < 15) { cfg.model = DEF_CFG.model; cfg.cfgVer = 15; saveCfg(); }
 if (!cfg.model) cfg.model = DEF_CFG.model;
 if (!cfg.lang && cfg.lang !== '') cfg.lang = DEF_CFG.lang;
 
@@ -3919,7 +3915,7 @@ let nativeLive = false, nativeSubs = [], nativeDone = new Set(), nativeChain = P
 function nativeConfig(){
   return {
     mode: useBackend() ? 'server' : 'direct', apiKey: cfg.apiKey||'', apiBase: API_BASE||'',
-    device: DEVICE_ID, model: cfg.model||'gpt-4o-transcribe', language: cfg.lang||'ja',
+    device: DEVICE_ID, model: cfg.model||'gpt-transcribe', language: cfg.lang||'ja',
     prompt: whisperPrompt(), tailMs: paceTail(), marginDb: 12, sid: vs ? vs.id : '',
   };
 }
@@ -4305,12 +4301,14 @@ async function sendAudio(blob, filename, audioSec, meta){
     fd.append('file',blob,filename);
     fd.append('model',cfg.model);
     fd.append('response_format','text');
-    fd.append('temperature','0');
+    // gpt-transcribe は language ではなく languages[]。temperature は旧モデルだけに送る
+    const newStt = cfg.model==='gpt-transcribe' || useBackend();
+    if(!newStt) fd.append('temperature','0');
     // 語彙ヒント：種目名は一般語彙から外れるため、文脈を与えないと
     // 「ベンチプレス」等が別の語に化ける。既知の種目名を辞書として渡す。
     const wp = whisperPrompt(); if (wp) fd.append('prompt', wp);
     meta.prompt = wp;
-    if(cfg.lang) fd.append('language',cfg.lang);
+    if(cfg.lang) fd.append(newStt?'languages[]':'language',cfg.lang);
     if(useBackend()){
       const r = await api('/v1/transcribe', {
         method:'POST', headers:{'X-Audio-Sec': String(audioSec || 8)}, body:fd,

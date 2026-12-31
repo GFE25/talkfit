@@ -17,6 +17,9 @@ missing=()
 if [ ${#missing[@]} -gt 0 ]; then
   fail "GitHub の Settings → Secrets and variables → Actions に次を登録してください: ${missing[*]}"
 fi
+if [ "${TRANSCRIBE_PROVIDER:-}" = "elevenlabs" ] && [ -z "${ELEVENLABS_API_KEY:-}" ]; then
+  fail "書き起こしを elevenlabs にするには ELEVENLABS_API_KEY の登録が必要です"
+fi
 CF_API="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}"
 cf() { curl -sS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" "$@"; }
 
@@ -44,7 +47,7 @@ URL="https://talkfit-api.${sub}.workers.dev"
 
 # ── 4. 公開（決済リンク等は GitHub の Variables から）──
 args=()
-for v in PAYMENT_LINK_MONTHLY PAYMENT_LINK_YEARLY PORTAL_URL CONTACT_URL ALLOWED_ORIGINS; do
+for v in PAYMENT_LINK_MONTHLY PAYMENT_LINK_YEARLY PORTAL_URL CONTACT_URL ALLOWED_ORIGINS TRANSCRIBE_PROVIDER TRANSCRIBE_MODEL ELEVENLABS_MODEL; do
   val="${!v:-}"
   [ -n "$val" ] && args+=(--var "${v}:${val}")
 done
@@ -55,11 +58,13 @@ IP_SALT="${IP_SALT:-$(echo -n "salt:${ADMIN_KEY}" | sha256sum | cut -c1-32)}"
 jq -n \
   --arg OPENAI_API_KEY "$OPENAI_API_KEY" \
   --arg ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-}" \
+  --arg ELEVENLABS_API_KEY "${ELEVENLABS_API_KEY:-}" \
   --arg STRIPE_WEBHOOK_SECRET "${STRIPE_WEBHOOK_SECRET:-}" \
   --arg ADMIN_KEY "$ADMIN_KEY" \
   --arg IP_SALT "$IP_SALT" \
   '{OPENAI_API_KEY:$OPENAI_API_KEY, ADMIN_KEY:$ADMIN_KEY, IP_SALT:$IP_SALT}
    + (if $ANTHROPIC_API_KEY != "" then {ANTHROPIC_API_KEY:$ANTHROPIC_API_KEY} else {} end)
+   + (if $ELEVENLABS_API_KEY != "" then {ELEVENLABS_API_KEY:$ELEVENLABS_API_KEY} else {} end)
    + (if $STRIPE_WEBHOOK_SECRET != "" then {STRIPE_WEBHOOK_SECRET:$STRIPE_WEBHOOK_SECRET} else {} end)' \
   > "${RUNNER_TEMP:-/tmp}/secrets.json"
 npx wrangler secret bulk "${RUNNER_TEMP:-/tmp}/secrets.json"

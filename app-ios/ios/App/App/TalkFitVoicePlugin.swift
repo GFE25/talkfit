@@ -53,7 +53,7 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
     private var apiKey = ""
     private var apiBase = ""
     private var deviceId = ""
-    private var model = "gpt-4o-transcribe"
+    private var model = "gpt-transcribe"
     private var language = "ja"
     private var prompt = ""
     private var tailMs = 800.0       // 話し終わってからこれだけ静かなら区切る
@@ -538,7 +538,9 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func makeRequest(wav: Data, sec: Double) -> URLRequest? {
         let boundary = "talkfit-\(UUID().uuidString)"
-        var fields: [(String, String)] = [("response_format", "text"), ("language", language)]
+        // gpt-transcribe は language ではなく languages[]。temperature は旧モデルだけに送る
+        let newModel = model == "gpt-transcribe"
+        var fields: [(String, String)] = [("response_format", "text"), (newModel ? "languages[]" : "language", language)]
         if !prompt.isEmpty { fields.append(("prompt", prompt)) }
 
         var req: URLRequest
@@ -552,7 +554,7 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
             req = URLRequest(url: URL(string: "https://api.openai.com/v1/audio/transcriptions")!)
             req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
             fields.append(("model", model))
-            fields.append(("temperature", "0"))
+            if !newModel { fields.append(("temperature", "0")) }
         }
         req.httpMethod = "POST"
         req.timeoutInterval = 20

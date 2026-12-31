@@ -27,6 +27,7 @@
 - 記録音（サウンドロゴ）は `docs/SOUND.md` の設計ルールで決めた。変えるときはこの表に照らす
 - 変更したら `index.html` の `const BUILD` を1つ上げ、`config.js?v=` も合わせる
   （iOS はキャッシュが強く、実機が新コードを読めたかをビルド番号で確認している）
+- 書き起こしは `gpt-transcribe`（gpt-4o-transcribe は 2027-02-26 に終了）。`language` ではなく `languages[]` を送る。依頼先は Worker の `sttRequest` に集約し、`TRANSCRIBE_PROVIDER`（openai / elevenlabs）で切り替える
 - APIキーをリポジトリに絶対に書かない（Public リポジトリ。GitHub の検出で自動失効した過去がある）
 - 課金判定はサーバー（`worker/src/index.js` の `entitlement`）に集約する。アプリ側の判定は表示用
 - 計測イベント名は Worker の `EVENT_NAMES` に追加しないと捨てられる

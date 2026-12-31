@@ -23,8 +23,11 @@ FREE_VOICE_DAYS_PER_MONTH = "4"
 MAX_AUDIO_SEC_PER_DAY = "7200"
 MAX_REQ_PER_DEVICE_DAY = "2000"
 MAX_REQ_PER_IP_DAY = "3000"
-# 日本語の数字（十八と八十など）の取り違えが最も少ないモデル
-TRANSCRIBE_MODEL = "gpt-4o-transcribe"
+# 書き起こしの依頼先："openai" か "elevenlabs"（elevenlabs は ELEVENLABS_API_KEY が必要）
+TRANSCRIBE_PROVIDER = "openai"
+# gpt-4o-transcribe は 2027-02-26 に終了するため後継を使う
+TRANSCRIBE_MODEL = "gpt-transcribe"
+ELEVENLABS_MODEL = "scribe_v2"
 PARSE_MODEL = "claude-haiku-5-5"
 # アプリ・LPを置くオリジン（カンマ区切り）
 # capacitor://localhost は iPhone アプリ版
@@ -38,6 +41,7 @@ CONTACT_URL = ""
 # 以下は秘密情報なので vars ではなく secret で設定する：
 #   npx wrangler secret put OPENAI_API_KEY
 #   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx wrangler secret put ELEVENLABS_API_KEY
 #   npx wrangler secret put STRIPE_WEBHOOK_SECRET
 #   npx wrangler secret put ADMIN_KEY
 #   npx wrangler secret put IP_SALT

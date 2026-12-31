@@ -34,6 +34,10 @@ https://github.com/TF2027/talkfit/settings/secrets/actions/new を開き、1つ�
 
 鍵は GitHub の中で暗号化され、コードにもチャットにも出ません。
 
+### 音声認識の切り替え
+
+最初は OpenAI（`gpt-transcribe`）。ElevenLabs に変える時は、Secrets に `ELEVENLABS_API_KEY`、Variables に `TRANSCRIBE_PROVIDER` = `elevenlabs` を登録して、もう一度「公開ボタン」を押す。`openai` に戻せば元どおり。アプリの出し直しは不要。
+
 ## 4. 公開ボタンを押す
 
 https://github.com/TF2027/talkfit/actions/workflows/deploy-api.yml →「Run workflow」→「Run workflow」

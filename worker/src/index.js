@@ -172,6 +172,29 @@ async function handleMe(env, device, cors) {
   return json({ ...ent, config: publicConfig(env) }, 200, cors);
 }
 
+// 書き起こしの依頼先。TRANSCRIBE_PROVIDER を変えるだけで切り替わる（アプリの出し直しは不要）
+function sttRequest(env, file, prompt) {
+  const body = new FormData();
+  const name = file.name || 'audio.webm';
+  if (env.TRANSCRIBE_PROVIDER === 'elevenlabs') {
+    body.append('model_id', env.ELEVENLABS_MODEL || 'scribe_v2');
+    body.append('language_code', 'ja');
+    body.append('tag_audio_events', 'false'); // 「（音楽）」などの注釈を文字に混ぜない
+    body.append('file', file, name);
+    return { url: (env.ELEVENLABS_BASE || 'https://api.elevenlabs.io') + '/v1/speech-to-text',
+      headers: { 'xi-api-key': env.ELEVENLABS_API_KEY || '' }, body, json: true };
+  }
+  const model = env.TRANSCRIBE_MODEL || 'gpt-transcribe';
+  body.append('file', file, name);
+  body.append('model', model);
+  body.append('response_format', 'text');
+  // gpt-transcribe は language ではなく languages[]（両方送ると拒否される）
+  body.append(model === 'gpt-transcribe' ? 'languages[]' : 'language', 'ja');
+  if (prompt) body.append('prompt', prompt);
+  return { url: (env.OPENAI_BASE || 'https://api.openai.com') + '/v1/audio/transcriptions',
+    headers: { Authorization: 'Bearer ' + env.OPENAI_API_KEY }, body, json: false };
+}
+
 async function handleTranscribe(env, req, device, cors) {
   const ent = await entitlement(env, device);
   if (!ent.voiceAllowed) return json({ error: 'paywall', ...ent, config: publicConfig(env) }, 402, cors);
@@ -187,22 +210,11 @@ async function handleTranscribe(env, req, device, cors) {
   const cap = await checkCaps(env, req, device.id, audioSec);
   if (cap) return json({ error: cap }, 429, cors);
 
-  const out = new FormData();
-  out.append('file', file, file.name || 'audio.webm');
-  out.append('model', env.TRANSCRIBE_MODEL || 'gpt-4o-transcribe');
-  out.append('response_format', 'text');
-  out.append('language', 'ja');
   const prompt = String(form.get('prompt') || '').slice(0, 800);
-  if (prompt) out.append('prompt', prompt);
-
-  const base = env.OPENAI_BASE || 'https://api.openai.com';
+  const stt = sttRequest(env, file, prompt);
   let res;
   for (let attempt = 0; attempt < 3; attempt++) {
-    res = await fetch(base + '/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + env.OPENAI_API_KEY },
-      body: out,
-    });
+    res = await fetch(stt.url, { method: 'POST', headers: stt.headers, body: stt.body });
     if (res.status !== 429 && res.status < 500) break;
     await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
   }
@@ -213,7 +225,7 @@ async function handleTranscribe(env, req, device, cors) {
     console.log('transcribe upstream', res.status, body);
     return json({ error: 'upstream', status: res.status }, 502, cors);
   }
-  const text = (await res.text()).trim();
+  const text = (stt.json ? String((await res.json()).text || '') : await res.text()).trim();
   return json({ text }, 200, cors);
 }
 

@@ -50,14 +50,14 @@ with sync_playwright() as p:
 
     print('設定の移行')
     pg.goto(f'http://127.0.0.1:{PORT}/index.html'); pg.wait_for_timeout(400)
-    pg.evaluate("localStorage.setItem('talkfit_onboarded_v1','1'); localStorage.setItem('talkfit_cfg_v6', JSON.stringify({apiKey:'sk-x', model:'whisper-1', cfgVer:13, volThrMode:'floor', micMode:'ptt'}))")
+    pg.evaluate("localStorage.setItem('talkfit_onboarded_v1','1'); localStorage.setItem('talkfit_cfg_v6', JSON.stringify({apiKey:'sk-x', model:'whisper-1', cfgVer:14, volThrMode:'floor', micMode:'ptt'}))")
     pg.reload(); pg.wait_for_timeout(500)
     c = pg.evaluate("({model:cfg.model, ver:cfg.cfgVer, mic:cfg.micMode})")
-    check('whisper-1 の既存端末を gpt-4o-transcribe に移行', c['model'] == 'gpt-4o-transcribe' and c['ver'] == 14, c)
+    check('whisper-1 の既存端末を gpt-transcribe に移行', c['model'] == 'gpt-transcribe' and c['ver'] == 15, c)
     check('移行で他の設定（タップして話す）を消さない', c['mic'] == 'ptt', c)
     pg.evaluate("cfg.model='whisper-1'; saveCfg()"); pg.reload(); pg.wait_for_timeout(500)
     check('移行後に自分で選んだモデルは尊重', pg.evaluate("cfg.model") == 'whisper-1')
-    pg.evaluate("cfg.model='gpt-4o-transcribe'; cfg.micMode='auto'; saveCfg()"); pg.reload(); pg.wait_for_timeout(500)
+    pg.evaluate("cfg.model='gpt-transcribe'; cfg.micMode='auto'; saveCfg()"); pg.reload(); pg.wait_for_timeout(500)
 
     print('語彙ヒント')
     pg.evaluate(HIST)
@@ -135,7 +135,7 @@ with sync_playwright() as p:
     reply['text'] = 'ベンチプレス80キロ10回'
     pg.click('#micBtn')
     pg.wait_for_function(f"todaySets().length > {c0}", timeout=25000)
-    check('gpt-4o-transcribe で認識', reply['model'] == 'gpt-4o-transcribe', reply['model'])
+    check('gpt-transcribe で認識', reply['model'] == 'gpt-transcribe', reply['model'])
     check('送ったヒントに数字が無い', not any(ch.isdigit() for ch in (reply['prompt'] or '')), reply['prompt'])
     log = pg.evaluate("recLog.join('\\n')")
     check('速度の内訳を記録', '速度' in log and '区切り待ち' in log, log[-400:])

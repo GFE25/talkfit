@@ -47,6 +47,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          TRANSCRIBE_PROVIDER: ${{ vars.TRANSCRIBE_PROVIDER }}
+          TRANSCRIBE_MODEL: ${{ vars.TRANSCRIBE_MODEL }}
+          ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           PAYMENT_LINK_MONTHLY: ${{ vars.PAYMENT_LINK_MONTHLY }}
