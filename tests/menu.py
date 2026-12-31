@@ -132,7 +132,7 @@ with sync_playwright() as p:
     o, f = wits([S('スクワット', 25*DAY, w=80, r=8)] + [S('スクワット', 40*DAY, w=80, r=8)] + [S('スクワット', 3600000-i*180000, w=60, r=8) for i in range(4)])
     check('久しぶりでも責めない', '25日' in ' '.join(o[:3]), o[:3]); check('undefined や NaN が出ない', not any(('undefined' in x or 'NaN' in x or 'Infinity' in x) for x in o+[f]), o)
     seed(sorted(runs, key=lambda x:x['ts'])); pg.evaluate("finishWorkout()"); pg.wait_for_timeout(1700); tx = pg.inner_text('#finish')
-    check('走った記録だけの人を「最初の1回」と言わない', '最初の1回' not in tx, tx[:80]); check('走っただけの日は距離が主役', '今日の距離' in tx and '0kg' not in tx.split('セット')[0], tx[:200]); check('前回の走りと比べる', '前回' in tx and '→ 今日' in tx, tx[:200]); shot('finish_run')
+    check('走った記録だけの人を「最初の1回」と言わない', '最初の1回' not in tx, tx[:80]); check('走っただけの日は距離が主役', '今日の距離' in tx and '0kg' not in tx.split('セット')[0], tx[:200]); check('重さの無い日に「0頭分」と出さない', '通算 0' not in tx); check('前回の走りと比べる', '前回' in tx and '→ 今日' in tx, tx[:200]); shot('finish_run')
     check('シェア画像も作れる', pg.evaluate("buildFinishImage(lastReport).then(b=>b.size>5000)"))
     seed(sorted(bench+t, key=lambda x:x['ts']), ws); pg.evaluate("finishWorkout()"); pg.wait_for_timeout(1700); shot('finish')
     check('見出しのすぐ下に一言', len(pg.inner_text('#finWit p'))>10)

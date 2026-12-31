@@ -5964,9 +5964,9 @@ function buildReport(){
   const MILE = [1000,5000,10000,25000,50000,100000,250000,500000,1000000,5000000];
   const nextM = MILE.find(m => m > allVol);
   const cmpAll = pickCompare(allVol, cfg.compareTheme || R.cmp.theme);
-  R.cards.push({ id:'total', label:'これまでの合計',
+  if (allVol > 0) R.cards.push({ id:'total', label:'これまでの合計',
     big: `通算 ${Math.round(allVol).toLocaleString()} kg — ${cmpAll.name} ${fmtRatio(cmpAll.ratio)}${cmpAll.c}分`,
-    txt: nextM ? `次の節目 ${nextM.toLocaleString()}kg まで、あと ${Math.round(nextM-allVol).toLocaleString()}kg（今日のペースなら約${Math.max(1, Math.ceil((nextM-allVol)/Math.max(vol,1)))}回）。` : '' });
+    txt: nextM ? `次の節目 ${nextM.toLocaleString()}kg まで、あと ${Math.round(nextM-allVol).toLocaleString()}kg${vol > 0 ? `（今日のペースなら約${Math.max(1, Math.ceil((nextM-allVol)/vol))}回）` : ''}。` : '' });
 
   // 継続
   const days = new Set(state.sets.filter(x=>x.ts >= Date.now()-28*86400000).map(x=>new Date(x.ts).toDateString()));
