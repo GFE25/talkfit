@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=48"></script>
+<script src="config.js?v=49"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1030,6 +1030,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
         <div class="mb-text">iPhoneでは、Webアプリの録音中に他のアプリで音楽を流すと、iOSがマイクを止めます。この間の発話は記録されません。音楽を一時停止すると自動で再開します。</div>
       </div>
 
+      <div class="install-hint" id="tuneHint" style="display:none">
+        <div class="ih-body">
+          <div class="ih-title">あなた用に調整しました</div>
+          <button class="btn-secondary" id="tuneOpen" style="margin-top:8px">変わった所を見る</button>
+        </div>
+      </div>
       <div class="install-hint" id="replyHint" style="display:none">
         <div class="ih-body">
           <div class="ih-title">報告に返事が届いています</div>
@@ -1301,6 +1307,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
     <div class="form-help">持ち上げた重さを、何にたとえるか。</div>
     <details class="dev"><summary>結果画面に出す数字を選ぶ</summary><div class="learn-list" id="insightPrefs"></div></details>
   </div>
+  <div class="form-group" id="tuneGroup" style="display:none">
+    <span class="form-label">あなた用の調整</span>
+    <div class="form-help" id="tuneNote" style="margin:0 0 8px"></div>
+    <div class="learn-list" id="tuneList"></div>
+    <button class="btn-secondary" id="tuneOff"></button>
+  </div>
   <div class="form-group">
     <label class="form-label">覚えた聞き間違い</label>
     <div class="learn-list" id="learnList"></div>
@@ -1513,7 +1525,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 <script>
 // ───── Constants ─────
-const BUILD = 48; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 49; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2969,15 +2981,19 @@ function renderLearnList(){
     ...Object.entries(L.alias).map(([k,v]) => ({ kind:'alias', k, label:`「${k}」→ ${v.ex}` })),
     ...Object.entries(L.numFix).map(([k,v]) => ({ kind:'numFix', k, label:`${k}kg → ${v.to}kg` })),
     ...Object.keys(L.noFix).map(k => ({ kind:'noFix', k, label:`${k.replace(':','の')}kgは補正しない` })),
+    ...Object.entries(L.repFix).map(([k,v]) => ({ kind:'repFix', k, label:`${k}回 → ${v.to}回` })),
+    ...Object.keys(L.repNo).map(k => ({ kind:'repNo', k, label:`${k.replace(':','の')}回は補正しない` })),
     ...heardProfile().map(h => ({ kind:'auto', k:h.key, label:`「${h.raw}」→ ${h.ex}（${h.n}回）` })),
   ];
   el.innerHTML = items.length
     ? items.map(it => it.kind==='auto'
-        ? `<div class="learn-row auto"><span>${esc(it.label)}</span></div>`
+        ? `<div class="learn-row auto"><span>${esc(it.label)}</span><button data-kind="auto" data-k="${esc(it.k)}" aria-label="忘れる">×</button></div>`
         : `<div class="learn-row"><span>${esc(it.label)}</span><button data-kind="${it.kind}" data-k="${esc(it.k)}" aria-label="忘れる">×</button></div>`).join('')
     : '<div class="learn-empty">まだありません</div>';
   el.querySelectorAll('button').forEach(b => b.onclick = () => {
-    delete learnStore()[b.dataset.kind][b.dataset.k]; saveState(); renderLearnList();
+    if (b.dataset.kind==='auto') { learnStore().noAuto[b.dataset.k] = true; _heardN = -1; }
+    else delete learnStore()[b.dataset.kind][b.dataset.k];
+    saveState(); renderLearnList();
   });
 }
 function openSettings() { fillSettingsForm(); renderJoin(); openSheet('sheetSettings'); }
@@ -3460,6 +3476,13 @@ function matchExercise(tm, ctx) {
     }
   }
 
+  // 報告をもとに届いた、この人用の言い方
+  { const t = tuneOn(), hay = t ? foldKana(tm) : '';
+    if (t) for (const [k, n] of Object.entries(t.alias||{}).sort((a,b)=>b[0].length-a[0].length)) {
+      const key = foldKana(strip(k)); if (key.length < 2 || !hay.includes(key)) continue;
+      const hit = EX_INDEX.find(e => e.key === strip(n)); return hit ? hit.def : { n, m:muscleOf(n) };
+    } }
+
   // ⓪' 修正しなくても同じ言い方が同じ種目に落ち着いていれば、その人の呼び方
   const hay1 = foldKana(tm);
   for (const h of heardProfile()) if (hay1.includes(h.key)) return EX_BY_NAME[h.ex] || { n:h.ex, m:muscleOf(h.ex) };
@@ -3527,11 +3550,65 @@ function learnStore(){
   state.learn.alias  = state.learn.alias  || {};   // 聞こえ方 → 種目
   state.learn.numFix = state.learn.numFix || {};   // 聞こえた重量 → 正しい重量
   state.learn.noFix  = state.learn.noFix  || {};   // 自動補正が外れた組み合わせ（以後は直さない）
+  state.learn.noAuto = state.learn.noAuto || {};   // 自動で覚えた呼び方のうち、本人が消したもの
+  state.learn.repFix = state.learn.repFix || {};   // 聞こえた回数 → 正しい回数
+  state.learn.repNo  = state.learn.repNo  || {};   // 回数の補正が外れた組み合わせ
+  state.learn.voice  = state.learn.voice  || {};   // 記録できた時の声の大きさ（web / app で測り方が違うので別々）
   state.learn.insight = state.learn.insight || { hide:{}, like:{} };   // 結果画面のカードの好み
   state.learn.display = state.learn.display || {};   // 種目の表示名（本人の呼び方）
   state.learn.dismiss = state.learn.dismiss || {};   // 「このまま」と言われた提案
   return state.learn;
 }
+
+// ───── 声の大きさ（その人のいつもの大きさ）─────
+// 記録できた発話の大きさ（周りの音との差）を直近40回分だけ端末に持つ。音声や声の特徴は残さない。
+// 20回たまったら、いつもの小さめの声（下から1割）の6割に届かない区間は、隣の人の声とみて見送る。
+// 本人の声を閉め出さないため、見送った後20秒以内の言い直しと、回数を待っている間は必ず通す。
+const VOICE_MIN_N = 20;
+const voiceSrc = () => (typeof NativeVoice !== 'undefined' && NativeVoice) ? 'app' : 'web';
+function voiceLearn(level){
+  if (!(level > 0)) return;
+  const v = learnStore().voice, k = voiceSrc(); (v[k] = v[k] || []).push(Math.round(level*10)/10);
+  while (v[k].length > 40) v[k].shift();
+}
+function voiceFloor(){
+  const a = learnStore().voice[voiceSrc()] || [];
+  if (a.length < VOICE_MIN_N || (state.tune && !state.tune.off && state.tune.sens === 'low')) return 0;
+  const q = a.slice().sort((x,y)=>x-y); return q[Math.floor(q.length*0.1)] * 0.6;
+}
+let lastQuietAt = 0;
+function tooQuiet(level){
+  const f = voiceFloor();
+  if (!f || level >= f || pendingPartialActive() || Date.now() - lastQuietAt < 20000) return false;
+  lastQuietAt = Date.now(); return true;
+}
+
+// ───── あなた用の調整（運営が、その人の報告をもとに届ける）─────
+// 本人が直して覚えたことの方が常に優先。何が届いたかは設定に出し、本人がいつでも元に戻せる
+function tuneOn(){ return state.tune && !state.tune.off ? state.tune : null; }
+function applyTune(t){
+  const cur = state.tune;
+  if (!t) { if (cur) { state.tune = null; saveState(); renderTune(); } return; }
+  if (cur && cur.rev === t.rev) return;
+  state.tune = { rev:t.rev, alias:t.alias||{}, tail:t.tail||null, sens:t.sens||null, note:t.note||'', off:false, unseen:true };
+  if (t.tail) learnStore().pace = { tail:t.tail, early:0, clean:0, total:0 };   // ここから先は、また自動で合わせていく
+  saveState(); renderTune(); track('tune_applied'); logEvent('あなた用の調整を取り込んだ rev'+t.rev);
+}
+function tuneLines(t){
+  return [...Object.entries(t.alias||{}).map(([k,v]) => `「${k}」と言ったら ${v}`),
+    ...(t.tail ? [`話し終わりを待つ長さを ${t.tail/1000}秒から始める`] : []),
+    ...(t.sens==='low' ? ['小さい声も拾う'] : t.sens==='high' ? ['大きい声だけ拾う'] : [])];
+}
+function renderTune(){
+  const t = state.tune, g = document.getElementById('tuneGroup'), h = document.getElementById('tuneHint');
+  g.style.display = t ? '' : 'none'; h.style.display = t && t.unseen && !t.off ? 'flex' : 'none';
+  if (!t) return;
+  document.getElementById('tuneNote').textContent = t.note || '報告をもとに、あなたのアプリだけを調整しました。';
+  document.getElementById('tuneList').innerHTML = tuneLines(t).map(l=>`<div class="learn-row${t.off?' auto':''}"><span>${esc(l)}</span></div>`).join('');
+  document.getElementById('tuneOff').textContent = t.off ? 'この調整をもう一度使う' : 'この調整を元に戻す';
+}
+// 声とみなす大きさ。本人が設定で変えていれば、それを優先する
+function volGate(){ const t = tuneOn(); return t && t.sens && cfg.volThr === DEF_CFG.volThr ? (t.sens==='low' ? 8 : 18) : cfg.volThr; }
 
 // ───── 話し終わりの待ち時間（その人の「間」に合わせる）─────
 // 待ち時間が長いほど確実だが、遅い。短いほど速いが、言葉の途中で切れて「80キロ」「10回」に割れる。
@@ -3661,7 +3738,7 @@ function heardProfile(){
   const exact = new Set(EX_INDEX.map(e => e.fold));
   const out = [];
   for (const [key, m] of Object.entries(map)) {
-    if (m.n < 2 || exact.has(key)) continue;
+    if (m.n < 2 || exact.has(key) || learnStore().noAuto[key]) continue;
     const [ex, n] = Object.entries(m.by).sort((a,b)=>b[1]-a[1])[0];
     if (n >= 2 && n / m.n >= 0.8) out.push({ key, raw:m.raw, ex, n });
   }
@@ -3761,6 +3838,28 @@ function plausibleWeight(ex, w){
   return ok.length ? { w:ok[0].v, fixed:true, why:ok[0].why, from:w } : { w, fixed:false };
 }
 
+// 過去の回数から見てありえない数字なら、聞き間違い（八⇔十八、八⇔八十 など）を疑う。
+// 8セット分の履歴があり、いつもの重さに近い時だけ。軽い重さで回数を増やす日は直さない。
+function plausibleReps(ex, r, w){
+  const keep = { r, fixed:false }, L = learnStore();
+  if (!(r > 0) || L.repNo[ex+':'+r]) return keep;
+  const hist = state.sets.filter(x => x.exercise===ex && x.reps>0).slice(-30);
+  if (hist.length < 8) return keep;
+  const ws = hist.map(x=>x.weight).filter(v=>v>0);
+  if (w > 0 && ws.length && w < median(ws)*0.7) return keep;
+  const rs = hist.map(x=>x.reps), lo = Math.min(...rs), hi = Math.max(...rs), m = median(rs);
+  const over = r > Math.max(hi*1.6, hi+6), under = r < 10 && lo >= 15 && r < lo*0.6;
+  if (!over && !under) return keep;
+  const c = [];
+  if (L.repFix[r]) c.push({ v:L.repFix[r].to, pri:0 });
+  if (over && r >= 11 && r <= 19) c.push({ v:r-10, pri:1 });
+  if (over && r >= 20 && r%10===0) c.push({ v:r/10, pri:1 });
+  if (over && r > 20 && r%10!==0) c.push({ v:r%10, pri:2 });
+  if (under) c.push({ v:r+10, pri:1 });
+  const ok = c.filter(x => x.v >= lo*0.6 && x.v <= hi*1.2).sort((a,b) => a.pri-b.pri || Math.abs(a.v-m)-Math.abs(b.v-m));
+  return ok.length ? { r:ok[0].v, fixed:true, from:r } : keep;
+}
+
 // 記録が直された時に、何をどう聞き間違えたかを覚える。覚えた内容を返す。
 function learnFromCorrection(row, before){
   if (!row || !row.transcript || row.transcript==='(manual)') return [];
@@ -3787,6 +3886,14 @@ function learnFromCorrection(row, before){
     const cur = L.numFix[heard];
     L.numFix[heard] = { to:row.weight, n:(cur && cur.to===row.weight ? cur.n : 0) + 1, at:Date.now() };
     learned.push(`${heard}kg → ${row.weight}kg`);
+  }
+  const fromR = row.raw && row.raw.reps_fixed_from!=null ? row.raw.reps_fixed_from : null;
+  if (fromR!=null && row.reps===fromR) {
+    L.repNo[row.exercise+':'+fromR] = true; learned.push(`${row.exercise}の${fromR}回は補正しない`);
+  } else if (before.reps!=null && row.reps!=null && before.reps!==row.reps) {
+    const heard = fromR!=null ? fromR : before.reps, cur = L.repFix[heard];
+    L.repFix[heard] = { to:row.reps, n:(cur && cur.to===row.reps ? cur.n : 0) + 1, at:Date.now() };
+    learned.push(`${heard}回 → ${row.reps}回`);
   }
   if (learned.length) logEvent('学習: '+learned.join(' / '));
   return learned;
@@ -4426,11 +4533,12 @@ const NativeVoice = IS_NATIVE
   : null;
 let nativeLive = false, nativeSubs = [], nativeDone = new Set(), nativeChain = Promise.resolve();
 
+function nativeMargin(){ const t = tuneOn(); return t && t.sens==='low' ? 9 : t && t.sens==='high' ? 16 : 12; }
 function nativeConfig(){
   return {
     mode: useBackend() ? 'server' : 'direct', apiKey: cfg.apiKey||'', apiBase: API_BASE||'',
     device: DEVICE_ID, model: cfg.model||'gpt-transcribe', language: cfg.lang||'ja',
-    prompt: whisperPrompt(), tailMs: paceTail(), marginDb: 12, sid: vs ? vs.id : '',
+    prompt: whisperPrompt(), tailMs: paceTail(), marginDb: nativeMargin(), minLevelDb: voiceFloor(), sid: vs ? vs.id : '',
   };
 }
 // 書き起こし1件を順番に処理する。同じものが二度届いても一度しか記録しない
@@ -4441,10 +4549,10 @@ function handleNativeItem(it){
     try {
       await processTranscript(it.text, { ts: it.ts, speechEndAt: it.speechEndAt, cutAt: it.cutAt,
         blobAt: it.cutAt, sendAt: it.sendAt, apiDoneAt: it.apiDoneAt, bg: !!it.bg, late: !!it.late,
-        voicedMs: it.voicedMs != null ? it.voicedMs : undefined });
+        voicedMs: it.voicedMs != null ? it.voicedMs : undefined, level: it.levelDb != null ? it.levelDb : undefined });
     } catch(e){ logEvent('処理エラー: '+e.message); }
     try { await NativeVoice.ack({ ids:[it.id] }); } catch(_) {}
-    try { await NativeVoice.updateConfig({ prompt: whisperPrompt() }); } catch(_) {}
+    try { await NativeVoice.updateConfig({ prompt: whisperPrompt(), minLevelDb: pendingPartialActive() ? 0 : voiceFloor() }); } catch(_) {}
   });
   return nativeChain;
 }
@@ -4467,6 +4575,7 @@ function nativeBars(db){
 }
 function onNativeState(st){
   if(st==='recognizing') setTranscript('認識中…', false);
+  else if(st==='quiet'){ vsDrop('いつもの声より小さい',''); setTranscript('声が小さかったため見送りました。もう一度どうぞ', false); }
   else if(st==='interrupted'){ logEvent('録音が中断された（電話・アラームなど）'); setTranscript('中断中・終わると自動で再開します', false); }
 }
 function onNativeError(e){
@@ -5177,6 +5286,10 @@ async function processTranscript(text, meta){
       parsed.weight_fixed_from = fx.from; parsed.weight = fx.w;
     }
   }
+  if(parsed.reps!=null && parsed.exercise && !parsed.repeat){
+    const fr = plausibleReps(parsed.exercise, parsed.reps, parsed.weight);
+    if(fr.fixed){ logEvent(`回数を補正 ${fr.from}→${fr.r}回（いつもの回数から大きく外れるため）`); parsed.reps_fixed_from = fr.from; parsed.reps = fr.r; }
+  }
   if(parsed.weight!=null && parsed.exercise) state.lastWeightBy[parsed.exercise]=parsed.weight;
 
   // 「5キロ」「30分」と分けて言った時は、1分以内なら同じ1本の記録にまとめる
@@ -5227,9 +5340,11 @@ async function processTranscript(text, meta){
     // ログが解析までしかなかったせいで原因の切り分けに何往復もかかった。
     logEvent(`記録 +${n} → 本日${todaySets().length}セット`);
     track('set_voice'); vsUtt(text, '記録');
+    voiceLearn(meta.level);
     if(!merged) paceUpdate(false);          // 割れずに一度で記録できた＝待ち時間は足りている
     setTranscript(`${exName(row.exercise)||'?'}${parsed.guessed?'（推定）':''} · ${fmtSet(row)}${n>1?' ×'+n+'セット':''}`
-      + (parsed.weight_fixed_from!=null ? `（${parsed.weight_fixed_from}→${parsed.weight}kgに補正）` : ''), true);
+      + (parsed.weight_fixed_from!=null ? `（${parsed.weight_fixed_from}→${parsed.weight}kgに補正）` : '')
+      + (parsed.reps_fixed_from!=null ? `（${parsed.reps_fixed_from}→${parsed.reps}回に補正）` : ''), true);
     // 音を最優先で鳴らす。画面の描き直し（履歴が増えるほど重い）を待たせない
     playSuccessTone();
     if(navigator.vibrate) navigator.vibrate(30);
@@ -5453,7 +5568,7 @@ function pcmStep(ch, over){
     // 2026-12-30：音楽だけの区間を545回送り、区間が音楽で5〜9秒に伸びて声が埋もれていた。
     // 回数を待っている間は、短い返事（「8回」）を落とさないよう元の基準に戻す
     const music = musicLevel();
-    const gate = pendingPartialActive() ? cfg.volThr : Math.max(cfg.volThr, music + MUSIC_MARGIN);
+    const gate = pendingPartialActive() ? volGate() : Math.max(volGate(), music + MUSIC_MARGIN);
     if (over >= gate) {                          // 声らしい音が来た：直前の音ごと区間を始める
       pcmSeg = { frames: pcmRing.slice(), len: pcmRingLen, startAt: now, peak: over, level: 0, prev: over, prev2: 0, voicedMs: frameMs, lastVoiceAt: now, gate, music };
       pcmRing = []; pcmRingLen = 0;
@@ -5469,7 +5584,7 @@ function pcmStep(ch, over){
   const sustained = Math.min(over, g.prev, g.prev2); g.prev2 = g.prev; g.prev = over;   // 3フレーム（約0.25秒）続いた音
   if (sustained > g.level) g.level = sustained;
   // 話し終わり：声と呼べる音が途切れた時刻
-  if (over >= Math.max(cfg.volThr*0.7, g.level*0.35)) g.lastVoiceAt = now;
+  if (over >= Math.max(volGate()*0.7, g.level*0.35)) g.lastVoiceAt = now;
   const segSec = g.len / sr;
   if (segSec >= CHUNK_MAX_SEC) return pcmFinish('上限');
   if (now - g.lastVoiceAt >= paceTail() && segSec >= PCM_SEG_MIN_SEC) pcmFinish('発話終了');
@@ -5488,9 +5603,11 @@ function pcmFinish(reason){
   const minMs = awaiting ? frameMsOf(sr) * 1.5 : PCM_VOICED_MIN_MS;
   if (g.voicedMs < minMs) {
     // 一瞬の物音。送ってもエンジンが何かを書き起こすだけ（架空のセットや種目の切り替えの元）
-    if (g.peak >= cfg.volThr && g.voicedMs >= frameMsOf(sr)*2) vsDrop('声が短く物音扱い', Math.round(g.voicedMs)+'ms');
+    if (g.peak >= volGate() && g.voicedMs >= frameMsOf(sr)*2) vsDrop('声が短く物音扱い', Math.round(g.voicedMs)+'ms');
     return;
   }
+  // その人のいつもの声より明らかに小さい＝隣の人の声の可能性が高い
+  if (!awaiting && tooQuiet(g.level)) { vsDrop('いつもの声より小さい', Math.round(g.level)+'/'+Math.round(voiceFloor())); setTranscript('声が小さかったため見送りました。もう一度どうぞ', false); return; }
   const cutAt = Date.now();
   if (reason === '発話終了' || reason === '上限') setTranscript('認識中…', false);
   // 話し終わりの後の待ち時間（無音）は送らない。0.25秒だけ残す。送る量と認識の時間が減る
@@ -5504,7 +5621,7 @@ function pcmFinish(reason){
   const blob = new Blob([encodeWAV(pcm16, 16000)], { type:'audio/wav' });
   pcmInFlight++;
   Promise.resolve(sendAudio(blob, 'audio.wav', pcm16.length/16000,
-    { speechEndAt: g.lastVoiceAt, cutAt, blobAt: Date.now(), voicedMs: g.voicedMs, peakOver: g.peak, music: g.music, pcm: true }))
+    { speechEndAt: g.lastVoiceAt, cutAt, blobAt: Date.now(), voicedMs: g.voicedMs, peakOver: g.peak, music: g.music, level: g.level, pcm: true }))
     .finally(()=>{ pcmInFlight = Math.max(0, pcmInFlight-1); });
 }
 function frameMsOf(sr){ return 4096 / sr * 1000; }
@@ -5720,7 +5837,7 @@ async function refreshPlan(){
   if(!API_BASE) return null;
   try {
     const r = await api('/v1/me');
-    if(r.ok){ planInfo = await r.json(); renderPlanPill(); renderJoin(); showReplyHint(); }
+    if(r.ok){ planInfo = await r.json(); applyTune(planInfo.tune||null); renderPlanPill(); renderJoin(); showReplyHint(); }
   } catch(_) {}
   return planInfo;
 }
@@ -5744,7 +5861,7 @@ async function joinWith(code){
   try {
     const r = await api('/v1/join', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ code }) });
     const j = await r.json().catch(()=>({}));
-    if(r.ok){ planInfo = Object.assign(planInfo||{}, { member:j.member }); renderJoin(); track('join_ok'); return ''; }
+    if(r.ok){ planInfo = Object.assign(planInfo||{}, { member:j.member }); renderJoin(); track('join_ok'); refreshPlan(); return ''; }
     return { 409:'このコードは3台で使われています。使わない端末がある時はXのDMで知らせてください', 429:'何度か間違えたため止めています。時間をおいて試してください' }[r.status] || 'コードが見つかりません。届いた文字と見比べてください';
   } catch(_) { return '通信できませんでした。電波のある所でもう一度押してください'; }
 }
@@ -5806,6 +5923,13 @@ async function loadFeedback(){
 }
 function showReplyHint(){ document.getElementById('replyHint').style.display = planInfo && planInfo.unreadReplies > 0 ? 'flex' : 'none'; }
 document.getElementById('replyOpen').onclick = () => openFeedback();
+document.getElementById('tuneOpen').onclick = () => { state.tune.unseen = false; saveState(); openSettings(); renderTune(); setTimeout(()=>document.getElementById('tuneGroup').scrollIntoView({ block:'start' }), 380); };
+document.getElementById('tuneOff').onclick = () => {
+  const t = state.tune; t.off = !t.off; t.unseen = false;
+  if (t.tail) learnStore().pace = t.off ? null : { tail:t.tail, early:0, clean:0, total:0 };
+  saveState(); renderTune(); if (t.off) track('tune_off'); toast(t.off ? '元に戻しました' : '調整を使います','good');
+};
+renderTune();
 document.getElementById('replyClose').onclick = () => { document.getElementById('replyHint').style.display = 'none'; };
 document.getElementById('openFeedback').onclick = () => openFeedback();
 document.getElementById('fbClose').onclick = closeSheets;
@@ -6245,6 +6369,7 @@ function renderLearnProfile(){
   const p = learnStore().pace, r = restStats(), top = personalStats().top.slice(0,5);
   const lines = [];
   lines.push(`話し終わりを待つ長さ：<b>${(paceTail()/1000).toFixed(2)}秒</b>` + (p && p.total ? `（${p.early}回途中で切れたため調整・${p.total}回の発話から学習）` : '（初期値・使うほど自分の間に合います）'));
+  { const n = (learnStore().voice[voiceSrc()]||[]).length; lines.push(`声の大きさ：` + (n >= VOICE_MIN_N ? '<b>覚えました</b>（いつもより明らかに小さい声は見送ります）' : `覚えている途中（${n} / ${VOICE_MIN_N}回）`)); }
   lines.push(`セット間の休憩：` + (r.med ? `<b>${fmtMS(r.med)}</b>（中央値・${r.all.length}回分）` : '記録がたまると表示されます'));
   lines.push(`よくやる種目：` + (top.length ? `<b>${top.map(esc).join(' / ')}</b>` : 'まだありません'));
   el.innerHTML = lines.map(l=>`<div>${l}</div>`).join('');

@@ -176,6 +176,25 @@ try {
   check('複数端末を1人にまとめる', me && me.devices === 3 && me.days7 === 1 && me.days28 === 3 && me.sets28 === 13 && me.voice28 === 12, me);
   check('2週目も使ったか', me.week2 === true, me.week2);
 
+  console.log('1人ごとの調整');
+  const meOf = async d => (await fetch(base + '/v1/me', { headers: { 'X-Device': d } })).json();
+  check('最初は調整なし', (await meOf(md[0])).tune === null);
+  const inv2 = await admin('member', { name: 'Bさん' }), bd = crypto.randomUUID(); await dpost(bd, '/v1/join', { code: inv2.code });
+  await admin('tune', { code: inv.code, tune: { alias: { 'フライ': 'ペックデックフライ', 'x': '短すぎ', '<b>胸</b>': 'ベンチプレス' }, tail: 900, sens: 'low', note: '直しました<script>', evil: 1 } });
+  r = (await meOf(md[0])).tune;
+  check('決めた人のアプリに届く', r && r.rev === 1 && r.alias['フライ'] === 'ペックデックフライ' && r.tail === 900 && r.sens === 'low', r);
+  check('決まった項目だけ・記号は落とす', !('evil' in r) && !JSON.stringify(r).match(/[<>]/) && !r.alias.x, r);
+  check('同じ人の別の端末にも届く', (await meOf(md[1])).tune.rev === 1);
+  check('Bさんには届かない', (await meOf(bd)).tune === null);
+  await admin('tune', { code: inv2.code, tune: { sens: 'high', tail: 99999 } });
+  r = (await meOf(bd)).tune; check('Bさんには別の調整・範囲外の数字は無視', r.sens === 'high' && !r.tail && !r.alias, r);
+  await admin('tune', { code: inv.code, tune: { sens: 'low' } }); await admin('tune', { code: inv.code, tune: { sens: 'low' } });
+  check('変えた時だけ版が上がる', (await meOf(md[0])).tune.rev === 2);
+  j = await admin('people'); check('管理画面に今の調整が出る', j.people.find(x => x.code === inv.code).tune.sens === 'low');
+  await admin('tune', { code: inv.code, tune: {} }); check('空にすると調整なしに戻る', (await meOf(md[0])).tune === null);
+  check('合言葉なしでは変えられない', (await fetch(base + '/admin/tune', { method: 'POST', body: '{}' })).status === 403);
+  check('いない人には作れない', (await fetch(base + '/admin/tune', { method: 'POST', headers: A, body: JSON.stringify({ code: 'ZZZZ-ZZZZ', tune: {} }) })).status === 404);
+
   console.log('報告と返事');
   const fid = crypto.randomUUID(), fbk = { id: fid, kind: 'misheard', rating: 2, text: '<img src=x onerror=alert(1)>80が18に', report: 'レポート', build: 44, platform: 'app' };
   check('報告を受け取る', (await dpost(md[0], '/v1/feedback', fbk)).status === 200);

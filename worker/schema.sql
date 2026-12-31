@@ -110,3 +110,11 @@ CREATE TABLE IF NOT EXISTS feedback (
 );
 CREATE INDEX IF NOT EXISTS idx_feedback_device ON feedback(device_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status, created_at);
+
+-- 1人ごとの調整。運営が報告をもとに決め、その人のアプリだけに届く（本人の画面にも表示され、本人が戻せる）
+CREATE TABLE IF NOT EXISTS member_tune (
+  code       TEXT PRIMARY KEY,           -- members.code
+  tune       TEXT NOT NULL,              -- JSON：alias / tail / sens / note
+  rev        INTEGER NOT NULL,           -- 変えるたびに増える。アプリは新しい時だけ取り込む
+  updated_at INTEGER NOT NULL
+);

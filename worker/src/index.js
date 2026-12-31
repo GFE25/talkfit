@@ -19,7 +19,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0/O, 1/I を除外
 const EVENT_NAMES = new Set([
   'app_open', 'onboard_done', 'voice_start', 'set_voice', 'set_manual',
   'session_end', 'paywall_view', 'checkout_click', 'checkout_success',
-  'share_card', 'restore_ok', 'feedback_open', 'join_ok', 'lp_view', 'lp_cta', 'install_hint', 'pwa_open', 'mic_blocked', 'app_native_open', 'finish_view', 'my_exercise',
+  'share_card', 'restore_ok', 'feedback_open', 'join_ok', 'lp_view', 'lp_cta', 'install_hint', 'pwa_open', 'mic_blocked', 'app_native_open', 'finish_view', 'my_exercise', 'tune_applied', 'tune_off',
 ]);
 
 // ───────────────────────── helpers ─────────────────────────
@@ -186,6 +186,7 @@ async function handleMe(env, device, cors) {
   const ent = await entitlement(env, device);
   const member = await beta.memberOf(env, device.id);
   return json({ ...ent, config: publicConfig(env), member: member ? { name: member.name, group: member.grp } : null,
+    tune: member ? await beta.tuneOf(env, member.code) : null,
     inviteOnly: inviteOnly(env), unreadReplies: await beta.unreadReplies(env, device.id) }, 200, cors);
 }
 
@@ -480,6 +481,7 @@ async function handleAdmin(env, req, path) {
   if (path === '/admin/people') return send(await beta.adminPeople(env));
   if (path === '/admin/feedback') return send(post ? await beta.adminUpdateFeedback(env, b) : await beta.adminFeedback(env));
   if (path === '/admin/member' && post) return send(await beta.adminAddMember(env, b, newLicenseCode));
+  if (path === '/admin/tune' && post) return send(await beta.adminTune(env, b));
   if (path === '/admin/member/toggle' && post) return send(await beta.adminToggleMember(env, b));
   return json({ error: 'not_found' }, 404, {});
 }

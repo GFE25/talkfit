@@ -58,6 +58,9 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
     private var prompt = ""
     private var tailMs = 800.0       // 話し終わってからこれだけ静かなら区切る
     private var marginDb: Float = 12 // 周囲の騒音よりこれだけ大きい音を声とみなす
+    private var minLevelDb: Float = 0 // その人のいつもの声より明らかに小さい区間を見送る線（0＝見送らない。学習は JS 側）
+    private var segLevelDb: Float = 0 // この区間で0.1秒続いた一番大きい音（騒音との差）
+    private var lastQuietDropAt = Date.distantPast
 
     // ── 発話区間の検出（work キューだけで触る）──
     private let frameLen = 320       // 20ms @16kHz
@@ -209,6 +212,7 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
         if let v = call.getString("prompt") { prompt = v }
         if let v = call.getDouble("tailMs") { tailMs = max(400, min(3000, v)) }
         if let v = call.getDouble("marginDb") { marginDb = Float(max(4, min(30, v))) }
+        if let v = call.getDouble("minLevelDb") { minLevelDb = Float(max(0, min(40, v))) }
     }
 
     private func requestMic(_ done: @escaping (Bool) -> Void) {
@@ -482,6 +486,7 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
                 seg = preroll
                 preroll = []
                 voicedFrames = voicedRun
+                segLevelDb = 0
                 lastVoiceFrame = frameCount
                 segStartFrame = frameCount
                 emit("state", ["state": "hearing"])
@@ -490,6 +495,7 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         seg.append(contentsOf: f)
+        if let low = dbHist.suffix(5).min() { segLevelDb = max(segLevelDb, low - floorDb) }
         if speaking {
             voicedFrames += 1
             lastVoiceFrame = frameCount
@@ -516,7 +522,15 @@ public class TalkFitVoicePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let now = Date()
+        // いつもの声より明らかに小さい＝隣の人の声の可能性が高い。ただし20秒以内の言い直しは必ず通す
+        if minLevelDb > 0 && segLevelDb < minLevelDb && now.timeIntervalSince(lastQuietDropAt) > 20 {
+            lastQuietDropAt = now
+            bump("quiet")
+            emit("state", ["state": "quiet"])
+            return
+        }
         let meta: [String: Double] = [
+            "levelDb": Double(segLevelDb),
             "speechEndAt": ms(now.addingTimeInterval(-silentMs / 1000)),
             "cutAt": ms(now),
             "voicedMs": voicedSec * 1000,    // 声の長さ。種目名だけの発話が本物の声かの判断に使う

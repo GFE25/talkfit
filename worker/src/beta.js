@@ -11,6 +11,38 @@ export async function memberOf(env, deviceId) {
     .bind(deviceId).first();
 }
 
+// ── 1人ごとの調整 ──
+const clean = (v, n) => str(v, 200).replace(/[<>&"'`]/g, '').trim().slice(0, n);
+// 決まった項目だけを通す。何も残らなければ null（＝調整なし）
+export function cleanTune(t) {
+  t = t && typeof t === 'object' ? t : {};
+  const out = {}, alias = {};
+  for (const [k, v] of Object.entries(t.alias && typeof t.alias === 'object' ? t.alias : {}).slice(0, 30)) {
+    const a = clean(k, 20), b = clean(v, 20);
+    if (a.length >= 2 && b.length >= 2) alias[a] = b;
+  }
+  if (Object.keys(alias).length) out.alias = alias;
+  const tail = Math.round(Number(t.tail));
+  if (tail >= 500 && tail <= 1000) out.tail = tail;
+  if (t.sens === 'low' || t.sens === 'high') out.sens = t.sens;
+  if (!Object.keys(out).length) return null;
+  const note = clean(t.note, 120); if (note) out.note = note;
+  return out;
+}
+export async function tuneOf(env, code) {
+  const r = await env.DB.prepare('SELECT tune, rev FROM member_tune WHERE code=?').bind(code).first();
+  if (!r) return null;
+  const t = JSON.parse(r.tune); return t ? { ...t, rev: r.rev } : null;
+}
+export async function adminTune(env, b) {
+  const code = str(b.code, 9);
+  if (!(await env.DB.prepare('SELECT 1 AS x FROM members WHERE code=?').bind(code).first())) return { status: 404, error: 'not_found' };
+  const tune = cleanTune(b.tune);
+  await env.DB.prepare('INSERT INTO member_tune (code, tune, rev, updated_at) VALUES (?,?,1,?) ON CONFLICT(code) DO UPDATE SET rev=CASE WHEN tune=excluded.tune THEN rev ELSE rev+1 END, updated_at=excluded.updated_at, tune=excluded.tune')
+    .bind(code, JSON.stringify(tune), Date.now()).run();
+  return { status: 200, tune };
+}
+
 // 招待コードを端末に結びつける
 export async function join(env, deviceId, code) {
   const m = await env.DB.prepare('SELECT * FROM members WHERE code=?').bind(code).first();
@@ -63,20 +95,21 @@ export async function markSeen(env, deviceId) {
 export async function adminPeople(env) {
   const q = (sql, ...b) => env.DB.prepare(sql).bind(...b).all().then(r => r.results || []);
   const since = jstDay(Date.now() - 59 * DAY_MS), d7 = jstDay(Date.now() - 6 * DAY_MS), d28 = jstDay(Date.now() - 27 * DAY_MS);
-  const [members, infos, devices, daily, voice, fb] = await Promise.all([
+  const [members, infos, devices, daily, voice, fb, tunes] = await Promise.all([
     q('SELECT * FROM members ORDER BY created_at DESC'),
     q('SELECT * FROM device_info'),
     q('SELECT id, created_at FROM devices ORDER BY created_at DESC LIMIT 2000'),
     q('SELECT * FROM device_daily WHERE day>=?', since),
     q('SELECT device_id, day, sec FROM voice_usage WHERE day>=?', d28),
     q("SELECT device_id, COUNT(*) AS n, SUM(CASE WHEN status='new' AND text<>'' THEN 1 ELSE 0 END) AS open, AVG(rating) AS rating FROM feedback GROUP BY device_id"),
+    q('SELECT * FROM member_tune'),
   ]);
-  const active = new Set(members.map(m => m.code));
+  const active = new Set(members.map(m => m.code)), tuneBy = new Map(tunes.map(t => [t.code, { ...(JSON.parse(t.tune) || {}), updatedAt: t.updated_at }]));
   const owner = new Map(), info = new Map(infos.map(i => [i.device_id, i]));
   for (const i of infos) owner.set(i.device_id, i.member && active.has(i.member) ? 'm:' + i.member : 'd:' + i.device_id);
   const people = new Map();
   const blank = (key, name, extra) => ({ key, name, devices: 0, firstSeen: null, lastSeen: null, days7: 0, days28: 0, sets7: 0, sets28: 0, voice28: 0, manual28: 0, finishes28: 0, minutes28: 0, feedback: 0, open: 0, rating: null, week2: null, build: null, platform: null, _days: new Set(), ...extra });
-  for (const m of members) people.set('m:' + m.code, blank('m:' + m.code, m.name, { code: m.code, group: m.grp, disabled: !!m.disabled, maxDevices: m.max_devices }));
+  for (const m of members) people.set('m:' + m.code, blank('m:' + m.code, m.name, { code: m.code, group: m.grp, disabled: !!m.disabled, maxDevices: m.max_devices, tune: tuneBy.get(m.code) || null }));
   const get = id => {
     const k = owner.get(id) || 'd:' + id;
     if (!people.has(k)) people.set(k, blank(k, '端末 ' + id.slice(0, 6), {}));
@@ -112,7 +145,7 @@ export async function adminPeople(env) {
   return { people: shown.slice(0, 300), idleDevices: list.length - shown.length };
 }
 export async function adminFeedback(env) {
-  const r = await env.DB.prepare("SELECT f.*, m.name AS member FROM feedback f LEFT JOIN device_info i ON i.device_id=f.device_id LEFT JOIN members m ON m.code=i.member WHERE f.text<>'' OR f.rating<3 ORDER BY f.created_at DESC LIMIT 200").all();
+  const r = await env.DB.prepare("SELECT f.*, m.name AS member, m.code AS code FROM feedback f LEFT JOIN device_info i ON i.device_id=f.device_id LEFT JOIN members m ON m.code=i.member WHERE f.text<>'' OR f.rating<3 ORDER BY f.created_at DESC LIMIT 200").all();
   const sum = await env.DB.prepare('SELECT rating, COUNT(*) AS n FROM feedback WHERE rating IS NOT NULL AND created_at>? GROUP BY rating').bind(Date.now() - 28 * DAY_MS).all();
   return { items: r.results || [], ratings: sum.results || [] };
 }
