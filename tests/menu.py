@@ -39,6 +39,14 @@ with sync_playwright() as p:
     def shot(name, full=False):
         if SHOT: pg.wait_for_timeout(500); pg.screenshot(path=f'{SHOT}/{name}.png', full_page=full)
 
+    print('家で自重の日')
+    seed([S('スクワット', 3*DAY, w=80, r=8)], lastWeightBy={'スクワット':80})
+    say('自重スクワット20回'); check('自重スクワットに前回のバーベルの重さが付かない', last()[:3]==['自重スクワット',None,20], last())
+    say('15回'); check('続けて回数だけでも自重のまま', last()[:3]==['自重スクワット',None,15], last())
+    say('腕立て伏せ15回'); say('自重ランジ20回'); check('自重ランジ', last()[:3]==['自重ランジ',None,20], last())
+    say('プランク45秒'); check('プランク', last()[3]==45, last())
+    say('スクワット8回'); check('ふつうのスクワットは今までどおり', last()[:3]==['スクワット',80,8], last())
+
     print('ランニング')
     seed([])
     for text, want in [('ランニング5キロ30分', ['ランニング',None,None,1800,5]), ('ランニング 5.2キロ 27分30秒', ['ランニング',None,None,1650,5.2]),
