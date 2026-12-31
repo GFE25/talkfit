@@ -16,6 +16,7 @@
 - `tests/learning.py`（精度・学習）、`tests/native.py`（アプリ版のJS側）、`tests/verify.py`（検証レポート）
 - `tests/finish.py`（結果画面・学習・種目の誤切り替え）、`tests/gym.py`（ジム検証の再発防止：復唱・軽めスタート・声で終了・前回・履歴）
 - `tests/capture.py`（ジムの騒音・金属音の中で、話し始めが欠けずに1発話1回だけ送られるか。偽マイク）
+- `tests/menu.py`（ランニング・自分のメニュー・種目の絞り込み・体重とペースの推移・開くたびの言葉・終了時の一言。`DATE=2027-01-01` で日付を変えられる）
 - `tests/coach.py`（コーチ：いつものセット数・重さ・順番・呼び方から、あと何セット・次の種目・持ち時間のメニュー・気づきを出す）
 - `marketing/` — Xの投稿予定（posts.json）と自動投稿（post_x.py、`.github/workflows/x-post.yml` が毎朝7:30）。フォロー・いいね・返信の自動化は規約違反なのでしない
 - `docs/DESIGN.md` — 見た目の方針（Plate：記録画面は5つだけ、色・文字・言葉の決まり）
@@ -35,7 +36,7 @@
 - 費用の天井：全員合計で1日 `MAX_TOTAL_SEC_PER_DAY`（36000秒＝約$2.7）。`INVITE_ONLY="1"` で招待コードのある人だけに絞れる（GitHub の Variables で変更）
 - テストは本番のサーバーにつながない（e2e は config.js の apiBase をローカルに差し替える）
 - 計測イベント名は Worker の `EVENT_NAMES` に追加しないと捨てられる
-- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py`、`python3 tests/coach.py` を通す
+- 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py`、`python3 tests/coach.py`、`python3 tests/menu.py` を通す
 - 認識のヒント文（whisperPrompt）は「いまの種目名」だけ。種目の一覧や数字の例文を入れない（騒音下では一覧の語が発話の代わりに書き起こされ、「60キロ8回」が「腕立て伏せ8回」になった）
 - Web版のハンズフリーは PCM 方式（`pcmStep`/`pcmFinish`）：マイクの音を途切れなく持ち、声の区間だけを直前0.6秒ごと16kHz WAVで送る。MediaRecorder を区切りごとに作り直す方式は、その間に話し始めが落ちる（80キロ→10キロ）ので使わない（音声エンジンが無い端末だけの予備）
 - 声の大きさは3フレーム続いた音で測る（一瞬の金属音を基準にすると直後の声が切れる）。声が0.3秒未満（3フレーム以下）の区間は物音として送らない。話し終わりの後の無音は0.25秒だけ残して送る
@@ -59,6 +60,12 @@
 - 自重の重さ換算（`BW_FACTOR`、体重×係数）は根拠のある数字だけ：腕立て0.64（Ebben 2011）、懸垂・ディップス0.96、腹筋0.40、背筋0.54（Winter の部位の重さ）。プランクなど時間の種目は換算しない。体重は「体重72キロ」で記録
 - iPhoneのSafariは、ホーム画面から開かないと7日ほど使わない間に localStorage を消す（2026-12-30 に履歴が全部消えた）。案内（installHint）でそう伝え、`navigator.storage.persist()` も呼ぶ。根本はアプリ版かサーバー保存
 - GitHubのアカウント名は 2026-12-31 に GFE25 → TF2027 に変わり、公開URLは https://tf2027.github.io/talkfit/ 。localStorage はURLごとに別なので、URLを変えると記録が見えなくなる。移す時は設定の「記録の持ち出し」（`exportText`/`importText`。APIキーは含めない）
+- 走る・歩く・漕ぐ種目は `dist:true`、記録は `km`＋`seconds`。「5キロ」は、種目名を言った／時間も言った／まだその種目を記録していない時だけ距離と読む（走った後にベンチへ移った「60キロ」を60km走ったことにしない）。直後1分以内の「28分」は同じ1本に足す
+- 種目を選ぶ画面は代表だけ（`EX_MAIN`）。残りは辞書から消さない（声・検索・過去の記録で使う）
+- 自分のメニューは `state.myEx`（n=名前 g=部位 k=wr/r/t/d u=数え方 goal=目安 off=一覧から外した）。`registerMyEx` で辞書に足すだけ。名前はサーバーに送らない
+- グラフは `trendHTML` に集約。なぞるとその日の値。青は最高記録だけ。体重は点＝その日、線＝7日平均で、増減を良し悪しの色で示さない
+- 開くたびの言葉（`QUOTES`）：出どころの確かな古い言葉と自作だけ。言った人が怪しい名言は足さない。筋トレ中（最後の記録から90分以内・録音中）は出さない
+- 終了時の一言（`finishWit`）は記録から言えることだけ、責めない、直近12回と同じ言い回しは避ける。その下の1行（`finishFlow`）でこれまでの流れ
 - テストの時計は15時に固定する（0時台に走らせると「今日」が昨日になる）
 - コミットメッセージは日本語で、なぜ変えたかを書く
 
