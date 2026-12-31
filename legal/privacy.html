@@ -27,7 +27,7 @@
 <p>ご自身の情報の開示・訂正・削除をご希望の場合は、下記の窓口までご連絡ください。端末内の記録は、アプリの設定画面からいつでも削除できます。</p>
 
 <h2>5. お問い合わせ</h2>
-<p><span class="fill" data-cfg="contactEmail">【お問い合わせ先メールアドレス】</span></p>
+<p><span class="fill" data-cfg="contactX">【お問い合わせ先】</span></p>
 
 <h2>6. 改定</h2>
 <p>本ポリシーを改定する場合は、本ページに掲示します。</p>
@@ -40,6 +40,8 @@
   document.querySelectorAll('[data-cfg]').forEach(function(el){
     var v = c[el.getAttribute('data-cfg')];
     if(!v) return;
+    var k=el.getAttribute('data-cfg');
+    if(k==='contactX'){ var x=document.createElement('a'); x.href='https://x.com/'+v; x.target='_blank'; x.rel='noopener'; x.textContent='X（@'+v+'）へのDM'; el.replaceWith(x); return; }
     if(el.getAttribute('data-cfg')==='contactEmail'){
       var a=document.createElement('a'); a.href='mailto:'+v; a.textContent=v; el.replaceWith(a);
     } else { el.textContent=v; el.classList.remove('fill'); }

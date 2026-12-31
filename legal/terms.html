@@ -10,7 +10,7 @@
 
 <h2>第2条（料金・無料体験）</h2>
 <ol>
-<li>本サービスには無料で利用できる範囲と、有料プラン（以下「Pro」）があります。各プランの内容と料金は、本サービス内およびウェブサイトに表示するとおりとします。</li>
+<li>現在はβ版として、全員がすべての機能を無料で利用できます。有料プランの販売は行っていません。以下は有料プランの提供を始めた場合に適用します。本サービスには無料で利用できる範囲と、有料プラン（以下「Pro」）があります。各プランの内容と料金は、本サービス内およびウェブサイトに表示するとおりとします。</li>
 <li>初回利用から14日間は、Proと同等の機能を無料で利用できます。体験期間の終了により自動的に課金されることはありません。</li>
 <li>Proは月額または年額の自動更新契約です。解約しない限り、各更新日に同じ期間・料金で自動的に更新されます。</li>
 <li>決済はStripe, Inc.が提供する決済サービスを通じて行います。</li>
@@ -57,6 +57,8 @@
   document.querySelectorAll('[data-cfg]').forEach(function(el){
     var v = c[el.getAttribute('data-cfg')];
     if(!v) return;
+    var k=el.getAttribute('data-cfg');
+    if(k==='contactX'){ var x=document.createElement('a'); x.href='https://x.com/'+v; x.target='_blank'; x.rel='noopener'; x.textContent='X（@'+v+'）へのDM'; el.replaceWith(x); return; }
     if(el.getAttribute('data-cfg')==='contactEmail'){
       var a=document.createElement('a'); a.href='mailto:'+v; a.textContent=v; el.replaceWith(a);
     } else { el.textContent=v; el.classList.remove('fill'); }

@@ -6,7 +6,8 @@ window.TALKFIT_CONFIG = {
   // シェア画像に載せる短いURL（独自ドメインを取ったら 'talkfit.jp' など）
   shareHost: '',
   // 規約・特商法表記に載る運営者情報（公開されます）
-  operatorName: '',      // 例 '関 勇輔' または屋号 'TalkFit'
+  operatorName: 'TalkFit',
   representative: '',    // 運営責任者の氏名
-  contactEmail: '',      // 問い合わせ用（専用のGmailを推奨）
+  contactX: 'TalkFit2027',  // 問い合わせ先のXアカウント（@なし）
+  contactEmail: '',      // 有料化する時は特商法の表記に必要
 };

@@ -27,6 +27,8 @@
   document.querySelectorAll('[data-cfg]').forEach(function(el){
     var v = c[el.getAttribute('data-cfg')];
     if(!v) return;
+    var k=el.getAttribute('data-cfg');
+    if(k==='contactX'){ var x=document.createElement('a'); x.href='https://x.com/'+v; x.target='_blank'; x.rel='noopener'; x.textContent='X（@'+v+'）へのDM'; el.replaceWith(x); return; }
     if(el.getAttribute('data-cfg')==='contactEmail'){
       var a=document.createElement('a'); a.href='mailto:'+v; a.textContent=v; el.replaceWith(a);
     } else { el.textContent=v; el.classList.remove('fill'); }
