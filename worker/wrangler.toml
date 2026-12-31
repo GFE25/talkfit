@@ -21,6 +21,11 @@ TRIAL_DAYS = "14"
 FREE_VOICE_DAYS_PER_MONTH = "4"
 # 使いすぎ防止（1端末1日あたりの音声秒数／リクエスト数、1IPあたり）
 MAX_AUDIO_SEC_PER_DAY = "7200"
+# 全員の合計（秒）。36000秒＝10時間で約$2.7/日。人が増えたら上げる
+MAX_TOTAL_SEC_PER_DAY = "36000"
+USD_PER_AUDIO_MIN = "0.0045"
+# "1" にすると、招待コードを入れた人だけが音声を使える
+INVITE_ONLY = "0"
 MAX_REQ_PER_DEVICE_DAY = "2000"
 MAX_REQ_PER_IP_DAY = "3000"
 # 書き起こしの依頼先："openai" か "elevenlabs"（elevenlabs は ELEVENLABS_API_KEY が必要）

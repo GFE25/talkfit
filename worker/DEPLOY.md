@@ -73,7 +73,7 @@ https://github.com/TF2027/talkfit/actions/workflows/deploy-api.yml →「Run wor
 
 ## 管理画面
 
-`https://talkfit-api.<…>.workers.dev/admin?key=<ADMIN_KEY>`
+`https://talkfit-api.<…>.workers.dev/admin`（開いてから ADMIN_KEY を入力。URLには書かない）
 
 MRR・有料会員数・新規・DAU・音声利用・7日後継続率・ファネルが日別で見られます。
 

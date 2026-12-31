@@ -47,7 +47,7 @@ URL="https://talkfit-api.${sub}.workers.dev"
 
 # ── 4. 公開（決済リンク等は GitHub の Variables から）──
 args=()
-for v in PAYMENT_LINK_MONTHLY PAYMENT_LINK_YEARLY PORTAL_URL CONTACT_URL ALLOWED_ORIGINS TRANSCRIBE_PROVIDER TRANSCRIBE_MODEL ELEVENLABS_MODEL; do
+for v in PAYMENT_LINK_MONTHLY PAYMENT_LINK_YEARLY PORTAL_URL CONTACT_URL ALLOWED_ORIGINS TRANSCRIBE_PROVIDER TRANSCRIBE_MODEL ELEVENLABS_MODEL INVITE_ONLY MAX_TOTAL_SEC_PER_DAY; do
   val="${!v:-}"
   [ -n "$val" ] && args+=(--var "${v}:${val}")
 done
@@ -84,7 +84,7 @@ echo "url=${URL}" >> "${GITHUB_OUTPUT:-/dev/null}"
   echo "## サーバーを公開しました"
   echo ""
   echo "- URL: ${URL}"
-  echo "- 管理画面: ${URL}/admin?key=（ADMIN_KEY に登録した文字列）"
+  echo "- 管理画面: ${URL}/admin（開いてから ADMIN_KEY に登録した文字列を入れる）"
   echo "- 決済リンク: $([ -n "${PAYMENT_LINK_MONTHLY:-}" ] && echo 設定済み || echo 未設定（無料体験のみ受付中）)"
   echo "- Stripe Webhook: $([ -n "${STRIPE_WEBHOOK_SECRET:-}" ] && echo 設定済み || echo 未設定)"
   echo "- Webhook の登録先: ${URL}/v1/stripe/webhook"

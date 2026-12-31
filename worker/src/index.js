@@ -8,6 +8,9 @@
 //
 // 端末は X-Device ヘッダー（アプリが生成したUUID）で識別する。ログインはない。
 
+import { ADMIN_HTML } from './admin.html.js';
+import * as beta from './beta.js';
+
 const DAY_MS = 86400000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0/O, 1/I を除外
@@ -16,7 +19,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 0/O, 1/I を除外
 const EVENT_NAMES = new Set([
   'app_open', 'onboard_done', 'voice_start', 'set_voice', 'set_manual',
   'session_end', 'paywall_view', 'checkout_click', 'checkout_success',
-  'share_card', 'restore_ok', 'lp_view', 'lp_cta', 'install_hint', 'pwa_open', 'mic_blocked', 'app_native_open', 'finish_view',
+  'share_card', 'restore_ok', 'feedback_open', 'join_ok', 'lp_view', 'lp_cta', 'install_hint', 'pwa_open', 'mic_blocked', 'app_native_open', 'finish_view',
 ]);
 
 // ───────────────────────── helpers ─────────────────────────
@@ -152,6 +155,9 @@ async function checkCaps(env, req, deviceId, audioSec) {
   if (ipRow && ipRow.req >= cfgNum(env, 'MAX_REQ_PER_IP_DAY', 3000)) return 'ip_cap';
 
   const u = await env.DB.prepare('SELECT sec, req FROM voice_usage WHERE device_id=? AND day=?').bind(deviceId, today).first();
+  // 端末IDは誰でも作れるので、全員の合計にも上限を置く（費用の天井）
+  const all = await env.DB.prepare('SELECT SUM(sec) AS sec FROM voice_usage WHERE day=?').bind(today).first();
+  if ((all.sec || 0) + audioSec > cfgNum(env, 'MAX_TOTAL_SEC_PER_DAY', 36000)) return 'total_cap';
   if (u && u.sec + audioSec > cfgNum(env, 'MAX_AUDIO_SEC_PER_DAY', 7200)) return 'daily_cap';
 
   await env.DB.batch([
@@ -165,12 +171,26 @@ async function checkCaps(env, req, deviceId, audioSec) {
   return null;
 }
 
+// 招待コードの総当たりを防ぐ（1つのIPから1日50回まで）
+async function joinCap(env, req) {
+  const who = 'join:' + (await sha256Hex((req.headers.get('CF-Connecting-IP') || 'unknown') + (env.IP_SALT || 'talkfit'))).slice(0, 16), today = jstDay();
+  const row = await env.DB.prepare('SELECT req FROM ip_usage WHERE ip_hash=? AND day=?').bind(who, today).first();
+  if (row && row.req >= 50) return true;
+  await env.DB.prepare('INSERT INTO ip_usage (ip_hash, day, req) VALUES (?,?,1) ON CONFLICT(ip_hash, day) DO UPDATE SET req = req + 1').bind(who, today).run();
+  return false;
+}
+
 // ───────────────────────── handlers ─────────────────────────
 
 async function handleMe(env, device, cors) {
   const ent = await entitlement(env, device);
-  return json({ ...ent, config: publicConfig(env) }, 200, cors);
+  const member = await beta.memberOf(env, device.id);
+  return json({ ...ent, config: publicConfig(env), member: member ? { name: member.name, group: member.grp } : null,
+    inviteOnly: inviteOnly(env), unreadReplies: await beta.unreadReplies(env, device.id) }, 200, cors);
 }
+
+// "1" の間は、招待コードを入れた端末だけが音声を使える
+function inviteOnly(env) { return String(env.INVITE_ONLY || '') === '1'; }
 
 // 書き起こしの依頼先。TRANSCRIBE_PROVIDER を変えるだけで切り替わる（アプリの出し直しは不要）
 function sttRequest(env, file, prompt) {
@@ -199,13 +219,17 @@ async function handleTranscribe(env, req, device, cors) {
   const ent = await entitlement(env, device);
   if (!ent.voiceAllowed) return json({ error: 'paywall', ...ent, config: publicConfig(env) }, 402, cors);
 
-  const audioSec = Math.min(15, Math.max(0.3, parseFloat(req.headers.get('X-Audio-Sec')) || 8));
+  if (inviteOnly(env) && !(await beta.memberOf(env, device.id))) return json({ error: 'invite_required' }, 403, cors);
+
+  let audioSec = Math.min(15, Math.max(0.3, parseFloat(req.headers.get('X-Audio-Sec')) || 8));
 
   const form = await req.formData();
   const file = form.get('file');
   if (!file || typeof file === 'string') return json({ error: 'no_file' }, 400, cors);
   if (file.size > 3 * 1024 * 1024) return json({ error: 'too_large' }, 413, cors);
   if (file.size < 1500) return json({ text: '' }, 200, cors);
+  // 秒数は端末の自己申告なので、WAV（16kHz・16bit）は大きさからも数える
+  if (/wav/i.test(file.type + file.name)) audioSec = Math.max(audioSec, (file.size - 44) / 32000);
 
   const cap = await checkCaps(env, req, device.id, audioSec);
   if (cap) return json({ error: cap }, 429, cors);
@@ -232,7 +256,8 @@ async function handleTranscribe(env, req, device, cors) {
 async function handleParse(env, req, device, cors) {
   const body = await req.json().catch(() => ({}));
   const text = String(body.text || '').slice(0, 300);
-  if (!text) return json({ result: null }, 200, cors);
+  if (!text || !env.ANTHROPIC_API_KEY) return json({ result: null }, 200, cors);
+  if (inviteOnly(env) && !(await beta.memberOf(env, device.id))) return json({ error: 'invite_required' }, 403, cors);
   const candidates = Array.isArray(body.candidates) ? body.candidates.slice(0, 200).map(s => String(s).slice(0, 30)) : [];
   const last = String(body.last || '').slice(0, 30);
 
@@ -312,6 +337,7 @@ async function handleEvent(env, req, device, cors) {
       'INSERT INTO voice_usage (device_id, day, sets) VALUES (?,?,?) ON CONFLICT(device_id, day) DO UPDATE SET sets = sets + excluded.sets'
     ).bind(device.id, jstDay(), counts.set_voice));
   }
+  if (device) stmts.push(...beta.dailyStatements(env, device.id, counts, body));
   if (stmts.length) await env.DB.batch(stmts);
   return json({ ok: true }, 200, cors);
 }
@@ -416,40 +442,44 @@ async function adminStats(env) {
 
   const pm = cfgNum(env, 'PRICE_MONTHLY', 680), py = cfgNum(env, 'PRICE_YEARLY', 5800);
   const mrr = byPlan.reduce((s, r) => s + r.n * (r.plan === 'yearly' ? py / 12 : pm), 0);
+  const t = await one('SELECT SUM(sec) AS sec FROM voice_usage WHERE day=?', jstDay());
+  const min = (t.sec || 0) / 60;
   return {
+    today: { minutes: Math.round(min * 10) / 10, limitMinutes: Math.round(cfgNum(env, 'MAX_TOTAL_SEC_PER_DAY', 36000) / 60), usd: min * cfgNum(env, 'USD_PER_AUDIO_MIN', 0.0045) },
     totals: { devices: devices.n, premium: premium.n, mrr: Math.round(mrr), goal: 100000 },
     byPlan, dau, newDevices: newDev, voiceDays, events,
     retentionD7: d7 && d7.cohort ? { cohort: d7.cohort, retained: d7.retained, rate: d7.retained / d7.cohort } : null,
   };
 }
 
-function adminPage() {
-  return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TalkFit 管理</title>
-<style>body{font:14px -apple-system,system-ui,sans-serif;background:#0c0c0e;color:#f2f2f7;margin:0;padding:16px;max-width:900px}
-h1{font-size:18px}h2{font-size:14px;color:#8e8e93;margin-top:24px}.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-.c{background:#1c1c1e;border-radius:12px;padding:12px}.c b{display:block;font-size:24px;margin-top:4px}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:4px 6px;border-bottom:1px solid #2c2c2e;text-align:right}td:first-child,th:first-child{text-align:left}
-.bar{height:6px;background:#2c2c2e;border-radius:3px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#4f7fff}</style>
-<h1>TalkFit 管理ダッシュボード</h1><div id="o">読み込み中…</div>
-<script>
-const key=new URLSearchParams(location.search).get('key');
-fetch('/admin/stats?key='+encodeURIComponent(key)).then(r=>r.json()).then(s=>{
- const t=s.totals, pct=Math.min(100,t.mrr/t.goal*100);
- const days=[...new Set([...s.dau.map(r=>r.day),...s.events.map(r=>r.day)])].sort().reverse();
- const names=[...new Set(s.events.map(r=>r.name))];
- const ev=(d,n)=>(s.events.find(r=>r.day===d&&r.name===n)||{}).n||'';
- const dau=d=>(s.dau.find(r=>r.day===d)||{}).n||'';
- const nd=d=>(s.newDevices.find(r=>r.day===d)||{}).n||'';
- const vs=d=>(s.voiceDays.find(r=>r.day===d)||{});
- document.getElementById('o').innerHTML=
- '<div class="k"><div class="c">MRR<b>¥'+t.mrr.toLocaleString()+'</b><div class="bar"><i style="width:'+pct+'%"></i></div>目標 ¥'+t.goal.toLocaleString()+'</div>'
- +'<div class="c">有料会員<b>'+t.premium+'</b></div><div class="c">累計端末<b>'+t.devices+'</b></div>'
- +'<div class="c">D7継続率<b>'+(s.retentionD7?Math.round(s.retentionD7.rate*100)+'%':'—')+'</b>'+(s.retentionD7?s.retentionD7.retained+'/'+s.retentionD7.cohort:'')+'</div></div>'
- +'<h2>日別</h2><div style="overflow-x:auto"><table><tr><th>日</th><th>新規</th><th>DAU</th><th>音声利用</th><th>音声記録</th><th>分</th>'+names.map(n=>'<th>'+n+'</th>').join('')+'</tr>'
- +days.map(d=>'<tr><td>'+d.slice(5)+'</td><td>'+nd(d)+'</td><td>'+dau(d)+'</td><td>'+(vs(d).users||'')+'</td><td>'+(vs(d).sets||'')+'</td><td>'+(vs(d).minutes||'')+'</td>'+names.map(n=>'<td>'+ev(d,n)+'</td>').join('')+'</tr>').join('')+'</table></div>';
-}).catch(e=>{document.getElementById('o').textContent='読み込めません（キーを確認）'});
-</script>`, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+// 管理用の合言葉は Authorization ヘッダーで受け取る（URLには載せない）。まちがいは1日20回まで
+async function adminAuth(env, req) {
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const who = 'adm:' + (await sha256Hex(ip + (env.IP_SALT || 'talkfit'))).slice(0, 16), today = jstDay();
+  const row = await env.DB.prepare('SELECT req FROM ip_usage WHERE ip_hash=? AND day=?').bind(who, today).first();
+  if (row && row.req >= 20) return 429;
+  let given = '';
+  try { given = decodeURIComponent((req.headers.get('Authorization') || '').replace(/^Bearer /, '')); } catch (_) {}
+  if (env.ADMIN_KEY && timingSafeEqual(await sha256Hex(given), await sha256Hex(env.ADMIN_KEY))) return 200;
+  await env.DB.prepare('INSERT INTO ip_usage (ip_hash, day, req) VALUES (?,?,1) ON CONFLICT(ip_hash, day) DO UPDATE SET req = req + 1').bind(who, today).run();
+  return 403;
+}
+
+async function handleAdmin(env, req, path) {
+  if (path === '/admin' || path === '/admin/') {
+    return new Response(ADMIN_HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'" } });
+  }
+  const auth = await adminAuth(env, req);
+  if (auth !== 200) return json({ error: auth === 429 ? 'too_many' : 'forbidden' }, auth, {});
+  const post = req.method === 'POST', b = post ? await req.json().catch(() => ({})) : null;
+  const send = r => json(r, r.status || 200, { 'Cache-Control': 'no-store' });
+  if (path === '/admin/stats') return send(await adminStats(env));
+  if (path === '/admin/people') return send(await beta.adminPeople(env));
+  if (path === '/admin/feedback') return send(post ? await beta.adminUpdateFeedback(env, b) : await beta.adminFeedback(env));
+  if (path === '/admin/member' && post) return send(await beta.adminAddMember(env, b, newLicenseCode));
+  if (path === '/admin/member/toggle' && post) return send(await beta.adminToggleMember(env, b));
+  return json({ error: 'not_found' }, 404, {});
 }
 
 // ───────────────────────── router ─────────────────────────
@@ -464,11 +494,7 @@ export default {
       if (url.pathname === '/health') return json({ ok: true }, 200, cors);
       if (url.pathname === '/v1/stripe/webhook' && req.method === 'POST') return await handleStripe(env, req);
 
-      if (url.pathname.startsWith('/admin')) {
-        if (!env.ADMIN_KEY || url.searchParams.get('key') !== env.ADMIN_KEY) return new Response('forbidden', { status: 403 });
-        if (url.pathname === '/admin/stats') return json(await adminStats(env), 200, {});
-        return adminPage();
-      }
+      if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return await handleAdmin(env, req, url.pathname);
 
       // LPなど端末IDを持たない計測
       if (url.pathname === '/v1/event' && req.method === 'POST' && !req.headers.get('X-Device')) {
@@ -485,6 +511,19 @@ export default {
       if (url.pathname === '/v1/parse' && req.method === 'POST') return await handleParse(env, req, device, cors);
       if (url.pathname === '/v1/restore' && req.method === 'POST') return await handleRestore(env, req, device, cors);
       if (url.pathname === '/v1/event' && req.method === 'POST') return await handleEvent(env, req, device, cors);
+
+      if (url.pathname === '/v1/join' && req.method === 'POST') {
+        const code = normalizeCode((await req.json().catch(() => ({}))).code);
+        const cap = await joinCap(env, req);
+        const j = cap ? { status: 429, error: 'too_many' } : code ? await beta.join(env, device.id, code) : { status: 400, error: 'bad_code' };
+        if (j.status === 200) await bumpEvent(env, 'join_ok');
+        return json(j, j.status, cors);
+      }
+      if (url.pathname === '/v1/feedback') {
+        if (req.method === 'POST') { const f = await beta.postFeedback(env, device.id, await req.json().catch(() => ({}))); return json(f, f.status, cors); }
+        if (req.method === 'GET') return json({ items: await beta.listFeedback(env, device.id) }, 200, cors);
+      }
+      if (url.pathname === '/v1/feedback/seen' && req.method === 'POST') { await beta.markSeen(env, device.id); return json({ ok: true }, 200, cors); }
 
       return json({ error: 'not_found' }, 404, cors);
     } catch (e) {

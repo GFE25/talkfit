@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=api9"></script>
+<script src="config.js?v=44"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -653,6 +653,16 @@ input, select, textarea { font-family: inherit; }
 .pw-links a{color:var(--fg3)}
 .share-btn{width:100%;height:50px;border-radius:var(--r);background:var(--surface);color:var(--fg);font-size:15px;font-weight:600;
   display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--border2)}
+/* 報告（フィードバック）と招待 */
+#sheetFeedback{z-index:420}.sheet-overlay.top{z-index:410}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 14px;border-radius:var(--r-sm);background:var(--surface);color:var(--fg);border:1px solid var(--border2);font-size:14px}
+.chips button[aria-pressed="true"]{background:var(--fg);color:#000;font-weight:600}
+.fb-check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--fg2);line-height:1.6;min-height:44px}
+.fb-check input{width:20px;height:20px;flex:none;margin-top:1px}
+.fb-item{padding:12px 0;border-top:1px solid var(--border);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.fb-item .m{font-size:12px;color:var(--fg2)}.fb-item .a{margin-top:6px;padding:10px 12px;background:var(--surface);border-radius:var(--r-sm)}
+.fin-ask{margin:18px 0 4px}.fin-ask .q{font-size:15px;font-weight:600;margin-bottom:10px}
 .install-hint{width:calc(100% - 40px);margin:4px 20px 12px;display:flex;gap:10px;align-items:flex-start;
   background:rgba(79,127,255,.10);border:1px solid rgba(79,127,255,.35);border-radius:14px;padding:12px 12px 12px 14px}
 .ih-title{font-size:14px;font-weight:700}
@@ -928,6 +938,14 @@ body { font-variant-numeric: tabular-nums; }
         <div class="mb-text">iPhoneでは、Webアプリの録音中に他のアプリで音楽を流すと、iOSがマイクを止めます。この間の発話は記録されません。音楽を一時停止すると自動で再開します。</div>
       </div>
 
+      <div class="install-hint" id="replyHint" style="display:none">
+        <div class="ih-body">
+          <div class="ih-title">報告に返事が届いています</div>
+          <button class="btn-secondary" id="replyOpen" style="margin-top:8px">返事を読む</button>
+        </div>
+        <button class="ih-close" id="replyClose" aria-label="閉じる">×</button>
+      </div>
+
       <div class="install-hint" id="installHint" style="display:none">
         <div class="ih-body">
           <div class="ih-title">ホーム画面に追加してください</div>
@@ -1141,6 +1159,16 @@ body { font-variant-numeric: tabular-nums; }
 <div class="sheet" id="sheetSettings">
   <div class="sheet-handle"></div>
   <h3>設定</h3>
+  <div class="form-group" id="fbGroup">
+    <label class="form-label">報告・要望</label>
+    <button class="btn-secondary" id="openFeedback" style="margin-top:0">報告する・返事を見る</button>
+    <div class="form-help">聞き間違い、使いにくい所、ほしい機能を開発者に直接送れます。</div>
+  </div>
+  <div class="form-group" id="joinGroup">
+    <label class="form-label" for="joinCode">招待コード</label>
+    <div class="form-help" id="joinState" style="margin:0 0 8px"></div>
+    <div class="pw-restore" id="joinBox"><input class="form-input" id="joinCode" placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters"/><button class="btn-secondary" id="joinBtn" style="margin:0;width:auto;padding:0 16px">参加する</button></div>
+  </div>
   <div class="form-group">
     <label class="form-label">プラン</label>
     <button class="btn-secondary" id="openPlanFromSettings" style="margin-top:0">プランと引き継ぎコード</button>
@@ -1262,6 +1290,26 @@ body { font-variant-numeric: tabular-nums; }
   <button class="btn-danger" id="resetAll">全データをリセット</button>
 </div>
 
+<!-- 報告シート -->
+<div class="sheet" id="sheetFeedback" role="dialog" aria-labelledby="fbTitle">
+  <div class="sheet-handle"></div>
+  <h3 id="fbTitle">開発者に報告する</h3>
+  <div class="form-group">
+    <div class="form-label">何がありましたか？</div>
+    <div class="chips" id="fbKinds">
+      <button data-k="misheard" aria-pressed="false">聞き間違い</button><button data-k="missed" aria-pressed="false">記録されない</button><button data-k="hard" aria-pressed="false">使いにくい</button><button data-k="idea" aria-pressed="false">ほしい機能</button><button data-k="other" aria-pressed="false">その他</button>
+    </div>
+  </div>
+  <div class="form-group">
+    <label class="form-label" for="fbText">くわしく</label>
+    <textarea class="form-textarea" id="fbText" rows="4" maxlength="2000" placeholder="例：「80キロ」と言ったのに18キロになった"></textarea>
+  </div>
+  <label class="fb-check"><input type="checkbox" id="fbReport" checked/><span>聞き取りの記録も送る（直近の筋トレで聞き取った言葉、記録した種目・重さ・回数、エラー）。音声は送りません。</span></label>
+  <button class="btn-primary" id="fbSend">送る</button>
+  <button class="btn-secondary" id="fbClose">閉じる</button>
+  <div id="fbList" style="margin-top:20px"></div>
+</div>
+
 <!-- 記録の追加・修正シート -->
 <div class="sheet" id="sheetManual">
   <div class="sheet-handle"></div>
@@ -1305,7 +1353,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 43; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 44; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2513,7 +2561,7 @@ function closeSheets() {
     setTimeout(()=>s.classList.remove('on'),360);
   });
   overlay.classList.remove('vis');
-  setTimeout(()=>overlay.classList.remove('on'),360);
+  setTimeout(()=>overlay.classList.remove('on','top'),360);
 }
 overlay.onclick = closeSheets;
 
@@ -2557,7 +2605,7 @@ function renderLearnList(){
     delete learnStore()[b.dataset.kind][b.dataset.k]; saveState(); renderLearnList();
   });
 }
-function openSettings() { fillSettingsForm(); openSheet('sheetSettings'); }
+function openSettings() { fillSettingsForm(); renderJoin(); openSheet('sheetSettings'); }
 
 // ───── 記録の持ち出し ─────
 // localStorage はURL（オリジン）ごとに別なので、URLの変更やアプリ版への移行では記録が付いてこない。
@@ -3958,6 +4006,7 @@ function onNativeState(st){
 function onNativeError(e){
   logEvent(`録音エラー ${e.status||''} ${e.message||''}`.trim());
   if(e.status===402){ stopCapture(); refreshPlan().then(()=>openPlan('limit')); return; }
+  if(e.status===403 && useBackend()){ needInvite(); return; }
   if(e.message==='insufficient_quota') toast('OpenAIの残高が不足しています','bad');
   else if(e.status===401) toast(useBackend() ? '認証に失敗しました' : 'OpenAI APIキーが無効です','bad');
   else toast('音声認識に失敗しました'+(e.status?'（'+e.status+'）':''),'bad');
@@ -4320,9 +4369,10 @@ async function sendAudio(blob, filename, audioSec, meta){
         stopCapture(); renderPlanPill(); openPlan('limit');
         return null;
       }
+      if(r.status===403){ needInvite(); return null; }
       if(r.status===429){
         let j={}; try{ j=await r.json(); }catch(_){}
-        if(j.error==='daily_cap'){ toast('本日の音声利用の上限に達しました','bad'); stopCapture(); return null; }
+        if(j.error==='daily_cap'||j.error==='total_cap'){ toast(j.error==='daily_cap'?'本日の音声利用の上限に達しました':'利用が集中しています。手入力で記録できます','bad'); stopCapture(); return null; }
         if(attempt<2){ await new Promise(ok=>setTimeout(ok,3000)); return transcribe(attempt+1); }
         toast('混雑のためスキップしました','bad'); return null;
       }
@@ -5151,7 +5201,7 @@ function flushEvents(){
   const events = evQueue.splice(0, 50);
   try {
     api('/v1/event', { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ events }), keepalive:true }).catch(()=>{});
+      body: JSON.stringify({ events, build: BUILD, platform: IS_NATIVE?'app':'web' }), keepalive:true }).catch(()=>{});
   } catch(_) {}
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState==='hidden') flushEvents(); });
@@ -5160,10 +5210,89 @@ async function refreshPlan(){
   if(!API_BASE) return null;
   try {
     const r = await api('/v1/me');
-    if(r.ok){ planInfo = await r.json(); renderPlanPill(); }
+    if(r.ok){ planInfo = await r.json(); renderPlanPill(); renderJoin(); showReplyHint(); }
   } catch(_) {}
   return planInfo;
 }
+
+// ───── 招待コード ─────
+function renderJoin(){
+  const m = planInfo && planInfo.member;
+  document.getElementById('joinGroup').style.display = useBackend() ? '' : 'none';
+  document.getElementById('fbGroup').style.display = API_BASE ? '' : 'none';
+  document.getElementById('joinBox').style.display = m ? 'none' : '';
+  document.getElementById('joinState').textContent = m
+    ? `${m.group} に参加中（${m.name} さん）`
+    : 'HUNDRED に招待された方は、届いたコードを入れてください。使った日とセット数が、招待名といっしょに開発者に見えます。種目や重さは見えません。';
+}
+function needInvite(){ stopCapture(); openSettings(); toast('招待コードを入れると使えます','bad'); }
+document.getElementById('joinBtn').onclick = async () => {
+  const el = document.getElementById('joinCode'), code = el.value.trim(); if(!code) return;
+  try {
+    const r = await api('/v1/join', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ code }) });
+    const j = await r.json().catch(()=>({}));
+    if(r.ok){ el.value=''; planInfo = Object.assign(planInfo||{}, { member:j.member }); renderJoin(); toast(j.member.group+' に参加しました','good'); }
+    else toast({ 409:'このコードは3台で使われています', 429:'時間をおいて試してください' }[r.status] || 'コードが見つかりません','bad');
+  } catch(_) { toast('通信できませんでした','bad'); }
+};
+
+// ───── 報告（フィードバック）─────
+const FB_KIND = { misheard:'聞き間違い', missed:'記録されない', hard:'使いにくい', idea:'ほしい機能', other:'その他' };
+const FB_STATUS = { new:'受け取りました', doing:'対応中', done:'直しました', wont:'今回は見送り' };
+const LS_FBQ = 'talkfit_feedback_queue';
+let fbSending = false;
+const fbQueue = () => { try { return JSON.parse(localStorage.getItem(LS_FBQ)||'[]'); } catch(_) { return []; } };
+// 圏外でも消えないよう、先に端末へ残してから送る。IDが同じなので送り直しても二重にならない
+async function sendFeedback(fb){
+  const item = Object.assign({ id: uuid4(), build: BUILD, platform: IS_NATIVE?'app':'web' }, fb);
+  localStorage.setItem(LS_FBQ, JSON.stringify([...fbQueue(), item].slice(-20)));
+  return flushFeedback();
+}
+async function flushFeedback(){
+  if(!API_BASE || fbSending) return false;
+  fbSending = true;
+  try {
+    let q;
+    while((q = fbQueue()).length){
+      const r = await api('/v1/feedback', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(q[0]) });
+      if(!r.ok && r.status !== 400) return false;          // 400（中身の不備）は残しても通らないので捨てる
+      const id = q[0].id;
+      localStorage.setItem(LS_FBQ, JSON.stringify(fbQueue().filter(x => x.id !== id)));
+    }
+    return true;
+  } catch(_) { return false; } finally { fbSending = false; }
+}
+function pickKind(k){ document.querySelectorAll('#fbKinds button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k===k))); }
+document.getElementById('fbKinds').onclick = e => { const b = e.target.closest('button[data-k]'); if(b) pickKind(b.dataset.k); };
+function openFeedback(kind){
+  pickKind(kind || '');
+  const show = () => { overlay.classList.add('top'); openSheet('sheetFeedback'); loadFeedback(); track('feedback_open'); };
+  if(document.querySelector('.sheet.on')){ closeSheets(); setTimeout(show, 400); } else show();
+}
+async function loadFeedback(){
+  const el = document.getElementById('fbList');
+  try {
+    const r = await api('/v1/feedback'); if(!r.ok) return;
+    const items = (await r.json()).items || [];
+    el.innerHTML = items.length ? '<div class="form-label">これまでの報告</div>' + items.map(x => { const d = new Date(x.created_at);
+      return `<div class="fb-item"><div class="m">${d.getMonth()+1}/${d.getDate()}・${esc(FB_KIND[x.kind]||'評価')}・${esc(FB_STATUS[x.status]||'')}</div>${esc(x.text)}${x.reply?`<div class="a"><div class="m">開発者から</div>${esc(x.reply)}</div>`:''}</div>`; }).join('') : '';
+    if(items.some(x => x.reply && !(x.seen_at >= x.replied_at))) { api('/v1/feedback/seen', { method:'POST' }).catch(()=>{}); if(planInfo) planInfo.unreadReplies = 0; showReplyHint(); }
+  } catch(_) {}
+}
+function showReplyHint(){ document.getElementById('replyHint').style.display = planInfo && planInfo.unreadReplies > 0 ? 'flex' : 'none'; }
+document.getElementById('replyOpen').onclick = () => openFeedback();
+document.getElementById('replyClose').onclick = () => { document.getElementById('replyHint').style.display = 'none'; };
+document.getElementById('openFeedback').onclick = () => openFeedback();
+document.getElementById('fbClose').onclick = closeSheets;
+document.getElementById('fbSend').onclick = async () => {
+  const text = document.getElementById('fbText').value.trim(), k = document.querySelector('#fbKinds button[aria-pressed="true"]');
+  if(!text){ toast('ひとことで大丈夫なので書いてください','bad'); return; }
+  let report = '';
+  if(document.getElementById('fbReport').checked){ if(IS_NATIVE && vs) await vsPullNative(); report = vsText(2).slice(0, 20000); }
+  document.getElementById('fbText').value = ''; closeSheets();
+  const ok = await sendFeedback({ kind: k ? k.dataset.k : 'other', text, report });
+  toast(ok ? '送りました。返事はここに届きます' : '電波が戻ったら自動で送ります','good');
+};
 
 function yen(n){ return '¥' + Number(n||0).toLocaleString(); }
 
@@ -5506,6 +5635,7 @@ function showFinish(R){
       <div class="fin-tile"><div class="v">${R.reps}</div><div class="k">総レップ</div></div>
       <div class="fin-tile"><div class="v">${R.durMin >= 1 ? fmtMS(R.durMin*60).replace(/^(\d+):(\d+)$/, '$1分') : '—'}</div><div class="k">所要時間</div></div></div>
     <div id="finCards">${rankedCards(R).map(cardHTML).join('')}</div>
+    ${API_BASE ? `<div class="fin-ask" id="finAsk"><div class="q">今日の聞き取りはどうでしたか？</div><div class="chips"><button data-r="3">ばっちり</button><button data-r="2">惜しい</button><button data-r="1">ダメだった</button></div></div>` : ''}
     <div class="fin-actions"><button class="fin-share" id="finShare">この結果をシェア</button><button class="fin-close" id="finClose">閉じる</button></div>`;
   el.style.display = 'block';
   requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('vis')));
@@ -5515,6 +5645,14 @@ function showFinish(R){
   (function tick(t){ const p = Math.min(1, (t-t0)/1100), e = 1-Math.pow(1-p,3); num.textContent = Math.round(target*e).toLocaleString(); if(p<1) requestAnimationFrame(tick); })(t0);
   document.getElementById('finClose').onclick = closeFinish;
   document.getElementById('finShare').onclick = shareFinish;
+  const ask = document.getElementById('finAsk');
+  if(ask) ask.onclick = ev => {
+    const b = ev.target.closest('button[data-r]'); if(!b) return;
+    const v = +b.dataset.r;
+    ask.innerHTML = '<div class="q">ありがとうございます。' + (v===3 ? '' : 'どこがダメだったか教えてもらえると直せます。') + '</div>';
+    sendFeedback({ kind:'rating', rating:v, text:'' });
+    if(v<3) openFeedback('misheard');
+  };
   document.getElementById('finCards').onclick = ev => {
     const b = ev.target.closest('button[data-a]'); if (!b) return;
     const id = b.closest('.fin-card').dataset.id, ins = learnStore().insight;
@@ -5653,6 +5791,7 @@ if(!localStorage.getItem(LS_ONBOARD)) {
 render();
 track('app_open');
 refreshPlan().then(handleCheckoutReturn);
+flushFeedback();
 vsRecover();
 if(IS_NATIVE) drainNative();
 </script>

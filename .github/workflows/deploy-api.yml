@@ -51,6 +51,8 @@ jobs:
           TRANSCRIBE_PROVIDER: ${{ vars.TRANSCRIBE_PROVIDER }}
           TRANSCRIBE_MODEL: ${{ vars.TRANSCRIBE_MODEL }}
           ELEVENLABS_MODEL: ${{ vars.ELEVENLABS_MODEL }}
+          INVITE_ONLY: ${{ vars.INVITE_ONLY }}
+          MAX_TOTAL_SEC_PER_DAY: ${{ vars.MAX_TOTAL_SEC_PER_DAY }}
           ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
           STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
           PAYMENT_LINK_MONTHLY: ${{ vars.PAYMENT_LINK_MONTHLY }}

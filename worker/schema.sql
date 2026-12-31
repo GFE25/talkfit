@@ -60,3 +60,53 @@ CREATE TABLE IF NOT EXISTS stripe_events (
   id         TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL
 );
+
+-- 招待した人（HUNDREDなど）。コードを端末に入れると、その人の利用状況として見える。
+CREATE TABLE IF NOT EXISTS members (
+  code        TEXT PRIMARY KEY,          -- 招待コード XXXX-XXXX
+  name        TEXT NOT NULL,             -- 管理用の呼び名（Xの名前など。本名は不要）
+  grp         TEXT NOT NULL DEFAULT 'HUNDRED',
+  max_devices INTEGER NOT NULL DEFAULT 3,
+  disabled    INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+
+-- 端末の補足（devices に列を足さず別表にする：schema.sql を何度流しても安全なため）
+CREATE TABLE IF NOT EXISTS device_info (
+  device_id TEXT PRIMARY KEY,
+  member    TEXT,                        -- members.code
+  platform  TEXT,                        -- app / web
+  build     INTEGER,
+  last_seen INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_device_info_member ON device_info(member);
+
+-- 端末ごと・日ごとの使い方（件数だけ。種目や重さは送らない）
+CREATE TABLE IF NOT EXISTS device_daily (
+  device_id TEXT NOT NULL,
+  day       TEXT NOT NULL,
+  opens     INTEGER NOT NULL DEFAULT 0,
+  voice     INTEGER NOT NULL DEFAULT 0,  -- 声で記録したセット
+  manual    INTEGER NOT NULL DEFAULT 0,  -- 手で足したセット
+  finishes  INTEGER NOT NULL DEFAULT 0,  -- 筋トレを終了した回数
+  PRIMARY KEY (device_id, day)
+);
+
+-- アプリから届く報告と、開発者の返事
+CREATE TABLE IF NOT EXISTS feedback (
+  id         TEXT PRIMARY KEY,           -- アプリが付けるUUID（再送しても二重にならない）
+  device_id  TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  rating     INTEGER,                    -- 3=ばっちり 2=惜しい 1=ダメ
+  kind       TEXT NOT NULL,              -- rating / misheard / missed / hard / idea / other
+  text       TEXT NOT NULL DEFAULT '',
+  report     TEXT NOT NULL DEFAULT '',   -- 聞き取りの記録（本人が付けると選んだ時だけ）
+  build      INTEGER,
+  platform   TEXT,
+  status     TEXT NOT NULL DEFAULT 'new',-- new / doing / done / wont
+  reply      TEXT NOT NULL DEFAULT '',
+  replied_at INTEGER,
+  seen_at    INTEGER                     -- 返事を本人が見た時刻
+);
+CREATE INDEX IF NOT EXISTS idx_feedback_device ON feedback(device_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status, created_at);

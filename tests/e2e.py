@@ -32,8 +32,9 @@ threading.Thread(target=HTTPServer(('127.0.0.1', MOCK), Mock).serve_forever, dae
 app_dir = os.path.join(TMP, 'app'); shutil.copytree(ROOT, app_dir, ignore=shutil.ignore_patterns('worker', '.git', 'tests', 'node_modules'))
 cfgp = os.path.join(app_dir, 'config.js')
 c = open(cfgp, encoding='utf-8').read()
-assert "apiBase: ''," in c
-open(cfgp, 'w', encoding='utf-8').write(c.replace("apiBase: '',", f"apiBase: 'http://127.0.0.1:{WPORT}',"))
+c, n = re.subn(r"apiBase: '[^']*',", f"apiBase: 'http://127.0.0.1:{WPORT}',", c)   # 本番のサーバーには絶対につながない
+assert n == 1
+open(cfgp, 'w', encoding='utf-8').write(c)
 threading.Thread(target=HTTPServer(('127.0.0.1', APORT), partial(SimpleHTTPRequestHandler, directory=app_dir)).serve_forever, daemon=True).start()
 
 # fake microphone: loud bursts separated by silence so the chunker cuts
@@ -171,6 +172,51 @@ try:
         page.click('#settingsBtn'); page.wait_for_timeout(600)
         check('APIキー欄は開発者向けに格納', not page.is_visible('#apiKey'))
         page.screenshot(path=os.path.join(TMP, '6_settings.png'))
+        page.click('#closeSettings'); page.wait_for_timeout(500)
+
+        print('招待コード・報告・返事')
+        def adm(path, body=None):
+            rq = urllib.request.Request(f'http://127.0.0.1:{WPORT}/admin/{path}', data=json.dumps(body).encode() if body else None, headers={'Authorization': 'Bearer adm', 'Content-Type': 'application/json'})
+            return json.loads(urllib.request.urlopen(rq).read())
+        inv = adm('member', {'name': '@bench120'})
+        page.click('#settingsBtn'); page.wait_for_timeout(600)
+        page.fill('#joinCode', inv['code'].lower()); page.click('#joinBtn'); page.wait_for_timeout(900)
+        check('コードで参加', '@bench120' in page.inner_text('#joinState'), page.inner_text('#joinState'))
+        page.click('#openFeedback'); page.wait_for_timeout(1000)
+        page.click('#fbKinds button[data-k=misheard]'); page.fill('#fbText', '80キロが18キロになった')
+        page.screenshot(path=os.path.join(TMP, '8_feedback.png'))
+        ctx.set_offline(True); page.click('#fbSend'); page.wait_for_timeout(900)
+        check('圏外では端末に残す', page.evaluate("fbQueue().length") == 1)
+        ctx.set_offline(False); page.evaluate("flushFeedback()"); page.wait_for_timeout(900)
+        fb = adm('feedback')['items']
+        check('電波が戻ると届く・聞き取りの記録つき', len(fb) == 1 and fb[0]['member'] == '@bench120' and '検証レポート' in fb[0]['report'], fb)
+        adm('feedback', {'id': fb[0]['id'], 'status': 'done', 'reply': '次の版で直しました'})
+        page.reload(); page.wait_for_timeout(1500)
+        check('返事の知らせが出る', page.is_visible('#replyHint'))
+        page.click('#replyOpen'); page.wait_for_timeout(1000)
+        check('返事を読める', '次の版で直しました' in page.inner_text('#fbList'))
+        page.screenshot(path=os.path.join(TMP, '9_reply.png'))
+        page.click('#fbClose'); page.wait_for_timeout(500)
+        check('読むと知らせが消える', not page.is_visible('#replyHint'))
+        page.evaluate("switchTab('record')"); page.evaluate("finishWorkout()"); page.wait_for_timeout(1800)
+        page.evaluate("document.getElementById('finAsk').scrollIntoView({block:'center'})"); page.screenshot(path=os.path.join(TMP, '10_finish.png'))
+        page.click('#finAsk button[data-r="2"]'); page.wait_for_timeout(1000)
+        check('「惜しい」で報告画面が結果の上に開く', page.evaluate("(()=>{const r=document.getElementById('fbSend').getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.id})()") == 'fbSend')
+        check('評価が届く', any(r['rating'] == 2 for r in adm('feedback')['items']))
+
+        print('管理画面')
+        pa = b.new_context(viewport={'width': 1100, 'height': 800}).new_page(); aerr = []
+        pa.on('pageerror', lambda e: aerr.append(str(e)))
+        pa.goto(f'http://127.0.0.1:{WPORT}/admin'); pa.fill('#kk', 'adm'); pa.click('#lf button'); pa.wait_for_timeout(1200)
+        check('誰がどれだけ使ったか', '@bench120' in pa.inner_text('#b') and 'admin?key' not in pa.url, pa.inner_text('#o')[:300])
+        pa.screenshot(path=os.path.join(TMP, '11_admin.png'))
+        pa.click('[data-t=feedback]'); pa.wait_for_timeout(300); pa.screenshot(path=os.path.join(TMP, '12_admin_fb.png'))
+        pa.click('[data-t=invite]'); pa.fill('#nn', '<i>x</i>'); pa.click('#nf button'); pa.wait_for_timeout(900)
+        check('画面から招待コードを発行（文字はそのまま表示）', '<i>x</i>' in pa.inner_text('#b'), pa.inner_text('#b')[:200])
+        pa.set_viewport_size({'width': 390, 'height': 844}); pa.click('[data-t=people]'); pa.wait_for_timeout(300)
+        check('スマホ幅で画面がはみ出さない', pa.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+        pa.screenshot(path=os.path.join(TMP, '13_admin_sp.png'))
+        check('管理画面のエラーなし', not aerr, aerr)
         check('ページエラーなし', not errors, errors)
         b.close()
 finally:

@@ -30,6 +30,10 @@
 - 書き起こしは `gpt-transcribe`（gpt-4o-transcribe は 2027-02-26 に終了）。`language` ではなく `languages[]` を送る。依頼先は Worker の `sttRequest` に集約し、`TRANSCRIBE_PROVIDER`（openai / elevenlabs）で切り替える
 - APIキーをリポジトリに絶対に書かない（Public リポジトリ。GitHub の検出で自動失効した過去がある）
 - 課金判定はサーバー（`worker/src/index.js` の `entitlement`）に集約する。アプリ側の判定は表示用
+- 先行テスト（build 44）：招待コード・報告と返事・1人ごとの利用状況は `worker/src/beta.js`、管理画面は `worker/src/admin.html.js`（`/admin`）。合言葉はURLに載せず Authorization ヘッダーで送る。利用者の文章を表示する所は必ず esc()
+- サーバーに種目・重さ・回数を常時送らない（件数だけ）。送るのは本人が報告に「聞き取りの記録」を付けた時だけ。変えるなら `legal/privacy.html` も直す
+- 費用の天井：全員合計で1日 `MAX_TOTAL_SEC_PER_DAY`（36000秒＝約$2.7）。`INVITE_ONLY="1"` で招待コードのある人だけに絞れる（GitHub の Variables で変更）
+- テストは本番のサーバーにつながない（e2e は config.js の apiBase をローカルに差し替える）
 - 計測イベント名は Worker の `EVENT_NAMES` に追加しないと捨てられる
 - 変更後は `cd worker && npm test`、`python3 tests/e2e.py`、`python3 tests/learning.py`、`python3 tests/native.py`、`python3 tests/verify.py`、`python3 tests/finish.py`、`python3 tests/gym.py`、`python3 tests/capture.py`、`python3 tests/coach.py` を通す
 - 認識のヒント文（whisperPrompt）は「いまの種目名」だけ。種目の一覧や数字の例文を入れない（騒音下では一覧の語が発話の代わりに書き起こされ、「60キロ8回」が「腕立て伏せ8回」になった）
