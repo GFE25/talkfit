@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=41"></script>
+<script src="config.js?v=42"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1240,7 +1240,7 @@ body { font-variant-numeric: tabular-nums; }
     <label class="form-label">記録の持ち出し</label>
     <div class="form-help">アプリのURLが変わる時や、iPhoneアプリ版に移る時に使います。元の画面でコピーし、新しい画面で貼り付けてください。今ある記録は消えず、同じ記録は二重になりません。</div>
     <button class="btn-secondary" id="exportData" style="margin-top:8px;">記録をコピー</button>
-    <textarea class="form-input" id="importText" rows="3" placeholder="コピーした記録をここに貼り付け" style="margin-top:8px;"></textarea>
+    <textarea class="form-input" id="importText" rows="3" placeholder="コピーした記録か、検証レポートをここに貼り付け" style="margin-top:8px;"></textarea>
     <button class="btn-secondary" id="importData" style="margin-top:8px;">貼り付けた記録を取り込む</button>
   </div>
   <div class="form-group">
@@ -1306,7 +1306,7 @@ body { font-variant-numeric: tabular-nums; }
 
 <script>
 // ───── Constants ─────
-const BUILD = 41; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 42; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -2570,8 +2570,27 @@ function exportText(){
   return JSON.stringify({ app:'talkfit', v:1, at:Date.now(), sets:state.sets, sessions:state.sessions,
     weights:state.weights, lastWeightBy:state.lastWeightBy, learn:state.learn||null });
 }
+// 検証レポートの文字からも記録を戻す（2026-12-31：URLが変わり、残っていたのはチャットに貼ったレポートだけだった）
+//   「■ 12/30 21:45〜22:39…」が日付、「21:46 「…」→ ベンチプレス 20kg × 10回（最初は…）」が1セット
+function fromReport(txt){
+  const out = []; let day = null; const same = {};
+  for(const line of txt.split(/\r?\n/)) {
+    const h = line.match(/■\s*(\d{1,2})\/(\d{1,2})\s+\d{1,2}:\d{2}/);
+    if(h) { const y = new Date().getFullYear();
+      day = new Date(y, +h[1]-1, +h[2]); if(day.getTime() > Date.now()) day = new Date(y-1, +h[1]-1, +h[2]); continue; }
+    const m = day && line.match(/^\s*(?:\d+\s+)?(\d{1,2}):(\d{2})\s+「(.*?)」→\s*([^\s（]+)\s+(?:([\d.]+)kg\s*×\s*)?(\d+)(回|秒)/);
+    if(!m) continue;
+    const base = new Date(day.getFullYear(), day.getMonth(), day.getDate(), +m[1], +m[2]).getTime();
+    const w = m[5] ? +m[5] : null, reps = m[7]==='回' ? +m[6] : null, seconds = m[7]==='秒' ? +m[6] : null;
+    const near = state.sets.some(x => Math.floor(x.ts/60000) === Math.floor(base/60000) && x.exercise===m[4] && (x.weight||null)===w && (x.reps||null)===reps);
+    if(near) continue;
+    const i = same[base] = (same[base] === undefined ? 0 : same[base]+1);
+    out.push({ id: uuid4(), ts: base + Math.min(i,5)*10000, exercise:m[4], weight:w, reps, seconds, transcript:m[3], raw:{} });
+  }
+  return out.length ? { app:'talkfit', v:1, sets:out } : null;
+}
 function importText(txt){
-  let d; try { d = JSON.parse(String(txt).trim()); } catch(_) { return null; }
+  let d; try { d = JSON.parse(String(txt).trim()); } catch(_) { d = fromReport(String(txt)); }
   if(!d || d.app !== 'talkfit' || !Array.isArray(d.sets)) return null;
   const okTs = x => x && isFinite(x.ts);
   const merge = (cur, add, key) => {

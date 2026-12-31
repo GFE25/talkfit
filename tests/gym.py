@@ -293,6 +293,13 @@ with sync_playwright() as p:
     check('読み直しても残り、日付順で、体重も移る', pg.evaluate("[state.sets.map(x=>x.exercise+x.weight).join(), state.weights.length]") == ['ベンチプレス60,ベンチプレス80,スクワット100', 1], pg.evaluate("state.sets.map(x=>x.exercise+x.weight).join()"))
     check('壊れた文字は取り込まない', pg.evaluate("importText('abc')") is None and pg.evaluate('state.sets.length') == 3)
 
+    d0 = _T15 - _dt.timedelta(days=3)
+    rpt = f"■ {d0.month}/{d0.day} 21:45〜22:39（54分・Web版）\n  21:46 「レスプレッソ20キロ10回。」→ ベンチプレス 20kg × 10回（最初は ? 20kg×10回）\n  22:12 「40キロ15回。」→ ラットプルダウン 40kg × 15回\n  22:12 「50キロ12回。」→ ラットプルダウン 50kg × 12回\n22:29 「10回。」→ 腕立て伏せ 10回\n  22:34 「腹筋30秒。」→ プランク 30秒（最初は 腹筋 ）\n  22:08 「40キロ。」→ 回数を待って保留"
+    seed(pg, [])
+    check('検証レポートの文字から記録を戻せる', pg.evaluate('t=>importText(t)', rpt) == 5, pg.evaluate('state.sets.length'))
+    check('重さ・回数・秒・日付が正しい', pg.evaluate("state.sets.map(x=>[x.exercise,x.weight,x.reps,x.seconds,new Date(x.ts).getDate()].join('/')).join()") == ','.join([f'ベンチプレス/20/10//{d0.day}', f'ラットプルダウン/40/15//{d0.day}', f'ラットプルダウン/50/12//{d0.day}', f'腕立て伏せ//10//{d0.day}', f'プランク///30/{d0.day}']))
+    check('同じレポートを2回貼っても増えない', pg.evaluate('t=>importText(t)', rpt) is None and pg.evaluate('state.sets.length') == 5)
+
     check('ページエラーなし', not errors, errors[:3])
     b.close()
 print(f'\n{passed} passed, {failed} failed')
