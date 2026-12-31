@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=47"></script>
+<script src="config.js?v=48"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1513,7 +1513,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 <script>
 // ───── Constants ─────
-const BUILD = 47; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 48; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -4168,21 +4168,11 @@ function playSuccessTone() {          // 毎セット：D→A（完全5度の上
     sndNote(ctx, bus, SND_BASE*1.5,   t+0.09,   0.30, 1.0, 12);
   } catch(e) {}
 }
-// 聞き取れなかった：成功音（D→A の上行）を裏返した下行（A→D、1オクターブ下）。短く小さく、一聞きで「もう一度」と分かる
-function playMissTone() {
-  const ctx = audioCtx;
-  if (!ctx || ctx.state !== 'running') return;
-  try {
-    const bus = sndBus(ctx, 0.22), t = ctx.currentTime + 0.01;
-    sndNote(ctx, bus, SND_BASE*0.75, t,        0.16, 0.9, 16);
-    sndNote(ctx, bus, SND_BASE*0.5,  t+0.13,   0.22, 1.0, 13);
-  } catch(e) {}
-}
-let lastMissAt = 0;
+// 聞き取れなかった時は音を鳴らさず、画面の文字だけで知らせる。
+// 2027-01-01：周りの話し声や音楽も「声らしい」と判定され、最短12秒おきに鳴り続けて邪魔になったため音をやめた。
+// 記録できた時だけ鳴るので、「鳴らなければ記録されていない」と分かる
 function missCue(msg, why){
-  setTranscript(msg, false);
-  if (Date.now() - lastMissAt < 12000) return;   // 鳴らしすぎない（12秒に1回まで）
-  lastMissAt = Date.now(); playMissTone(); vsBump('miss'); logEvent('聞き取れず（音で知らせた）: '+why);
+  setTranscript(msg, false); vsBump('miss'); logEvent('聞き取れず: '+why);
 }
 function playFinishTone(live) {       // 終了：同じ2音→主音のオクターブへ着地（約1秒）
   try {
@@ -4331,7 +4321,7 @@ function vsText(limit){
     out.push('', `■ ${d(s.start)} ${t(s.start)}〜${t(s.end||Date.now())}（${m.min}分・${s.platform==='app'?'アプリ版':'Web版'}・build ${s.build}・${s.model||''}）${s.abrupt?' ※途中でアプリが閉じた':''}`);
     for(const [k, mk, txt] of vsVerdicts(s, m)) out.push(`${mk} ${k}：${txt}`);
     if(s.echo) out.push(`語彙ヒントの復唱を破棄：${s.echo}件（声が無い区間の誤認識）`);
-    if(s.miss) out.push(`聞き取れず音で知らせた：${s.miss}回`);
+    if(s.miss) out.push(`聞き取れず：${s.miss}回`);
     if(s.switchIgnored) out.push(`声が短い種目名だけの発話を無視：${s.switchIgnored}件（切り替えず）`);
     if((s.latParts||[]).length){
       const med = k => { const a=s.latParts.map(x=>x[k]).sort((a,b)=>a-b); return (a[Math.floor(a.length/2)]/1000).toFixed(1); };
@@ -5059,7 +5049,7 @@ async function processTranscript(text, meta){
     pendingPartial = { text, at: Date.now() };
     setTranscript(text+' …回数を待っています', false);
     vsUtt(text, '回数を待って保留');
-    // 3秒たっても回数が来なければ、音で「回数をもう一度」と知らせる（待つのは7秒まで続ける）
+    // 3秒たっても回数が来なければ、画面に「回数をもう一度」と出す（待つのは7秒まで続ける）
     clearTimeout(pendingCueTimer);
     pendingCueTimer = setTimeout(()=>{ if (pendingPartial && pendingPartial.text===text) missCue('「'+text+'」回数をもう一度どうぞ', '回数が来ない'); }, 3000);
     pendingTimer = setTimeout(()=>{
