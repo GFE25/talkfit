@@ -460,7 +460,9 @@ async function adminAuth(env, req) {
   if (row && row.req >= 20) return 429;
   let given = '';
   try { given = decodeURIComponent((req.headers.get('Authorization') || '').replace(/^Bearer /, '')); } catch (_) {}
-  if (env.ADMIN_KEY && timingSafeEqual(await sha256Hex(given), await sha256Hex(env.ADMIN_KEY))) return 200;
+  // GitHubの登録欄は複数行なので、末尾に改行が入りやすい。画面側も前後の空白を落とすので、こちらも落として比べる
+  const key = String(env.ADMIN_KEY || '').trim();
+  if (key && timingSafeEqual(await sha256Hex(given.trim()), await sha256Hex(key))) return 200;
   await env.DB.prepare('INSERT INTO ip_usage (ip_hash, day, req) VALUES (?,?,1) ON CONFLICT(ip_hash, day) DO UPDATE SET req = req + 1').bind(who, today).run();
   return 403;
 }

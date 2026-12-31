@@ -37,7 +37,7 @@ const mock = http.createServer((req, res) => {
 // ── start worker ──
 fs.writeFileSync('.dev.vars', [
   'OPENAI_API_KEY=sk-test-openai', 'ANTHROPIC_API_KEY=sk-ant-test',
-  `STRIPE_WEBHOOK_SECRET=${WEBHOOK_SECRET}`, 'ADMIN_KEY=adm', 'IP_SALT=s',
+  `STRIPE_WEBHOOK_SECRET=${WEBHOOK_SECRET}`, 'ADMIN_KEY="adm\\n"', 'IP_SALT=s',
   `OPENAI_BASE=http://127.0.0.1:${MOCK_PORT}`, `ANTHROPIC_BASE=http://127.0.0.1:${MOCK_PORT}`,
   'PAYMENT_LINK_MONTHLY=https://buy.stripe.com/test_m', 'FREE_VOICE_DAYS_PER_MONTH=1', 'TRIAL_DAYS=14', 'FREE_FOR_ALL=0',
 ].join('\n'));
