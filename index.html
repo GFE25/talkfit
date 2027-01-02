@@ -10,7 +10,7 @@
 <meta name="description" content="筋トレ中に声でつぶやくだけで、種目・重量・回数を自動で記録。スマホを触らない筋トレ記録アプリ。"/>
 <meta name="apple-mobile-web-app-title" content="TalkFit"/>
 <link rel="manifest" href="manifest.webmanifest"/>
-<script src="config.js?v=49"></script>
+<script src="config.js?v=50"></script>
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png"/>
 <!-- iOS Safari は index.html を平気で数時間キャッシュする。
@@ -1054,7 +1054,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
       <div class="sets-section">
         <div class="sets-header" id="setsHead">
-          <div class="sets-title">今日 <span class="today-vol"><span id="heroVol">0</span> kg</span> <span class="today-meta" id="heroMeta"></span></div>
+          <div class="sets-title">今日 <span class="today-vol"><span id="heroVol">0</span> <span id="heroUnit">kg</span></span> <span class="today-meta" id="heroMeta"></span></div>
           <button class="add-btn" id="manualBtn" aria-label="手で追加">+</button>
           <button class="finish-btn" id="finishBtn" style="display:none">筋トレを終了</button>
         </div>
@@ -1103,7 +1103,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
         <div class="vol-sublabel" id="volLabel">今日の総重量</div>
         <div>
           <span class="vol-big" id="summaryVol">0</span>
-          <span class="vol-big-unit">kg</span>
+          <span class="vol-big-unit" id="summaryUnit">kg</span>
         </div>
         <div id="summaryDelta" style="display:none; margin-top:10px; font-size:14px; align-items:center; gap:6px;"></div>
       </div>
@@ -1525,7 +1525,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 <script>
 // ───── Constants ─────
-const BUILD = 49; // 実機が動かしているコードの世代を特定するための番号
+const BUILD = 50; // 実機が動かしているコードの世代を特定するための番号
 // ヘッダに常時表示する。「直したはずなのに直らない」の大半は古いキャッシュ。
 try { document.getElementById('buildTag').textContent = 'b' + BUILD; } catch(e) {}
 // ───── Backend ─────
@@ -1759,6 +1759,7 @@ const EX_INDEX = (() => {
 
 const EX_BY_NAME = Object.fromEntries(EX_DEF.map(e => [e.n, e]));
 
+const BW_TWIN = { '自重スクワット':'スクワット', '自重ランジ':'ランジ' };   // 自重 → 重りを持つ方
 // 種目を選ぶ画面に最初から並べる代表的な種目。残りは辞書に残してあり、声・検索・過去の記録ではそのまま使える
 const EX_MAIN = new Set(['ベンチプレス','インクラインベンチプレス','ダンベルプレス','インクラインダンベルプレス','ダンベルフライ','ケーブルフライ','ペックデックフライ','チェストプレス','腕立て伏せ','ディップス',
   'デッドリフト','ルーマニアンデッドリフト','ラットプルダウン','懸垂','バーベルロー','ダンベルロー','ケーブルロウ','バックエクステンション','シュラッグ','フェイスプル',
@@ -2254,10 +2255,9 @@ function renderPrevBar(){
     return;
   }
   const topS = topSet(P.sets);
-  const pv = P.sets.reduce((a,x)=>a+setVol(x),0);
-  const tv = todaySets().filter(x=>x.exercise===ex).reduce((a,x)=>a+setVol(x),0);
+  const pv = totalText(P.sets), tv = totalText(todaySets().filter(x=>x.exercise===ex));
   bar.style.display = 'block';
-  bar.innerHTML = `<div class="pb-h">${pinOk?`<b>${esc(exName(ex))}</b>`:''}<span>前回（${P.days>0?`${P.days}日前`:fmtDay(P.ts)}）${pv?`計 ${pv.toLocaleString()}kg`:''}</span><span class="r">${tv?`今日 ${tv.toLocaleString()}kg`:''}</span></div>`
+  bar.innerHTML = `<div class="pb-h">${pinOk?`<b>${esc(exName(ex))}</b>`:''}<span>前回（${P.days>0?`${P.days}日前`:fmtDay(P.ts)}）${pv?`計 ${pv}`:''}</span><span class="r">${tv?`今日 ${tv}`:''}</span></div>`
     + `<div class="sd-sets">${P.sets.map(s=>`<span class="sd-set${s===topS?' best':''}">${esc(setChip(s))}</span>`).join('')}</div>`;
 }
 function showPrevFor(ex){
@@ -2277,9 +2277,9 @@ document.getElementById('nowBar').onclick = () => {
 
 function renderRecord() {
   const sets = todaySets();
-  const vol = sets.reduce((a,s)=>a+setVol(s),0);
+  const tot = totalOf(sets);
   const exs = new Set(sets.filter(s=>s.exercise).map(s=>s.exercise));
-  document.getElementById('heroVol').textContent = vol.toLocaleString();
+  document.getElementById('heroVol').textContent = tot.v.toLocaleString(); document.getElementById('heroUnit').textContent = tot.u;
   document.getElementById('heroMeta').textContent = sets.length ? `${sets.length}セット　${exs.size}種目` : '';
   renderStamp(sets);
   document.getElementById('finishBtn').style.display = sets.length ? '' : 'none';
@@ -2315,7 +2315,7 @@ function renderRecord() {
     const mk = muscleOf(g.key);
     const mi = mk ? MUSCLES[mk] : null;
     const color = mi ? GROUPS[mi.g].color : 'var(--fg3)';
-    const gvol = g.items.reduce((a,s)=>a+setVol(s),0);
+    const gvol = totalText(g.items);
     const rows = g.items.map((s,i) => {
       const t = new Date(s.ts);
       const tStr = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
@@ -2331,7 +2331,7 @@ function renderRecord() {
       <div class="set-group-head">
         <span class="set-group-dot" style="background:${color}"></span>
         <span class="set-group-name">${esc(exName(g.key))}</span>
-        <span class="set-group-meta">${g.items.length}セット${gvol?' · '+gvol.toLocaleString()+'kg':''}</span>
+        <span class="set-group-meta">${g.items.length}セット${gvol?' · '+gvol:''}</span>
       </div>
       ${rows}
     </div>`;
@@ -2404,7 +2404,9 @@ function renderSummary() {
   const now = new Date();
 
   const pl = {day:'今日',week:'今週',month:'今月'}[curPeriod];
-  document.getElementById('volLabel').textContent = `${pl}の総重量`;
+  const tot = totalOf(sets);
+  document.getElementById('volLabel').textContent = pl + ({ kg:'の総重量', km:'の距離' }[tot.u] || 'の回数');
+  document.getElementById('summaryUnit').textContent = tot.u;
   document.getElementById('bodyMapTitle').textContent = `鍛えた部位（${pl}）`;
 
   if (curPeriod === 'day') {
@@ -2419,7 +2421,7 @@ function renderSummary() {
       `<b>${now.getFullYear()}年${now.getMonth()+1}月</b>`;
   }
 
-  document.getElementById('summaryVol').textContent = vol.toLocaleString();
+  document.getElementById('summaryVol').textContent = tot.v.toLocaleString();
   document.getElementById('statSets').textContent = sets.length;
   document.getElementById('statExercises').textContent = exs.size;
 
@@ -2603,48 +2605,35 @@ function workoutDays(){
   return days.sort((a,b)=>b.ts-a.ts);
 }
 function exGroupHTML(name, sets, metaExtra){
-  const vol = sets.reduce((a,x)=>a+setVol(x),0);
+  const vol = totalText(sets);
   const topS = topSet(sets);
-  return `<div class="sd-ex"><div class="sd-ex-h"><span>${esc(name)}</span><span class="m">${metaExtra||''}${sets.length}セット${vol?' · '+vol.toLocaleString()+'kg':''}</span></div>
+  return `<div class="sd-ex"><div class="sd-ex-h"><span>${esc(name)}</span><span class="m">${metaExtra||''}${sets.length}セット${vol?' · '+vol:''}</span></div>
     <div class="sd-sets">${sets.map(x=>`<span class="sd-set${x===topS?' best':''}">${esc(setChip(x))}</span>`).join('')}</div></div>`;
 }
-// ───── 自重種目の重さ換算（体重×係数）─────
-// 適当に決めず、根拠のある数字だけを使う。根拠が無い種目（プランクなど時間の種目、レッグレイズ等）は換算しない。
-//  腕立て伏せ 0.64：力の測定で、腕にかかる重さは体重の64%（膝つきは49%）。Ebben ほか 2011, J Strength Cond Res
-//  懸垂・ディップス 0.96：手と前腕は持ち上がらないとして、体重から両手（各0.6%）と両前腕（各1.6%）を引く
-//  腹筋（クランチ） 0.40：頭と首8.1%＋胸郭21.6%＋両腕10.0%（肩甲骨が浮くまでに持ち上がる部分）
-//  背筋（バックエクステンション） 0.54：頭と首8.1%＋胸郭21.6%＋腹部13.9%＋両腕10.0%（骨盤より上）
-//  部位の重さの割合は Winter『Biomechanics and Motor Control of Human Movement』（Dempster のデータ）
-const BW_FACTOR = { '腕立て伏せ':0.64, 'ワイドプッシュアップ':0.64, 'ナロープッシュアップ':0.64,
-  '懸垂':0.96, 'チンアップ':0.96, 'ディップス':0.96, '腹筋':0.40, 'バックエクステンション':0.54 };
-const BW_NOTE = '自重は体重×係数で換算：腕立て0.64・懸垂/ディップス0.96・腹筋0.40・背筋0.54（筋力・生体力学の研究の数値）';
-// その日の体重（その日以前で一番新しい記録。無ければ最初の記録）
-function bodyKgAt(ts){
-  const ws = (state.weights||[]).filter(w => w && w.value > 20);
-  if (!ws.length) return null;
-  let best = null;
-  for (const w of ws) if (w.ts <= ts && (!best || w.ts > best.ts)) best = w;
-  if (!best) best = ws.reduce((a,b)=> a.ts < b.ts ? a : b);
-  return best.value;
-}
-// 1回あたりの重さ（kg）。重量種目は言った重さ、自重種目は体重×係数
-function setLoadKg(s){
-  if (s.weight > 0) return s.weight;
-  const f = BW_FACTOR[s.exercise];
-  if (!f || !s.reps) return 0;
-  const bw = bodyKgAt(s.ts);
-  return bw ? Math.round(bw * f * 10) / 10 : 0;
-}
+// ───── 重さと回数 ─────
+// 自重の種目は重さに換算しない。回数だけで数える（2027-01-02 に体重×係数の換算をやめた。推定の重さが混ざると、
+// 実際に持ち上げた重さの合計が分かりにくくなるため）
+function setLoadKg(s){ return s.weight > 0 ? s.weight : 0; }
 function setVol(s){ return setLoadKg(s) * (s.reps||0); }
+// まとめて1つの数字で言うなら何か：重さがあれば合計の重さ、自重だけなら合計の回数、走っただけなら距離
+function totalOf(sets){
+  const sum = f => sets.reduce((a,x)=>a+(f(x)||0),0), vol = sum(setVol);
+  if (vol) return { v:Math.round(vol*10)/10, u:'kg' };
+  const reps = sum(x=>x.reps); if (reps) { const us = new Set(sets.filter(x=>x.reps).map(x=>unitOf(x.exercise))); return { v:reps, u: us.size===1 ? [...us][0] : '回' }; }
+  const km = Math.round(sum(x=>x.km)*100)/100; if (km) return { v:km, u:'km' };
+  return { v:0, u:'kg' };
+}
+function totalText(sets){ const t = totalOf(sets); return t.v ? t.v.toLocaleString()+t.u : ''; }
 // 種目ごとの推移グラフ（体重のグラフと同じ感覚で、重さ・総重量・最多回数の伸びを見る）
 let exMetric = 'w';
-const EX_METRICS = { w:{label:'最高の重さ', unit:'kg'}, v:{label:'総重量', unit:'kg'}, r:{label:'最多回数', unit:'回'},
+const EX_METRICS = { w:{label:'最高の重さ', unit:'kg'}, v:{label:'総重量', unit:'kg'}, r:{label:'最多回数', unit:'回'}, n:{label:'合計回数', unit:'回'},
   d:{label:'距離', unit:'km'}, p:{label:'ペース', unit:'/km', fmt:fmtPace, low:true}, t:{label:'時間', unit:'', fmt:fmtDur} };
 function exSeries(list, m){
   return list.slice(0, 30).slice().reverse().map(x => {
     const sets = x.sets, both = sets.filter(s=>s.km>0 && s.seconds>0), sum = (a,f) => a.reduce((n,s)=>n+(f(s)||0),0);
     const val = m==='w' ? Math.max(0, ...sets.map(s=>setLoadKg(s)))
               : m==='v' ? sum(sets, setVol)
+              : m==='n' ? sum(sets, s=>s.reps)
               : m==='d' ? Math.round(sum(sets, s=>s.km)*100)/100
               : m==='p' ? (both.length ? sum(both, s=>s.seconds)/sum(both, s=>s.km) : 0)
               : m==='t' ? (sets.some(s=>s.km>0) ? sum(sets, s=>s.seconds) : Math.max(0, ...sets.map(s=>s.seconds||0)))
@@ -2700,14 +2689,14 @@ document.addEventListener('pointercancel', chartUnpick);
 
 function exChartHTML(name, list){
   const any = fn => list.some(x=>x.sets.some(fn));
-  const hasW = any(s=>s.weight), hasBw = !hasW && any(s=>setLoadKg(s) > 0);   // 自重種目は換算した総重量と回数
+  const hasW = any(s=>s.weight);
   const ms = any(s=>s.km>0) ? ['d', ...(any(s=>s.km>0&&s.seconds>0) ? ['p'] : []), ...(any(s=>s.seconds>0) ? ['t'] : [])]
-           : hasW ? ['w','v','r'] : hasBw ? ['v','r'] : any(s=>s.seconds>0) && !any(s=>s.reps>0) ? ['t'] : ['r'];
+           : hasW ? ['w','v','r'] : any(s=>s.seconds>0) && !any(s=>s.reps>0) ? ['t'] : ['n','r'];
   const m = ms.includes(exMetric) ? exMetric : ms[0], M = EX_METRICS[m];
   const pts = exSeries(list, m).filter(p=>p.val>0);
   const tabs = ms.length>1 ? `<div class="exc-tabs">${ms.map(k=>`<button class="exc-tab${k===m?' on':''}" data-m="${k}">${EX_METRICS[k].label}</button>`).join('')}</div>` : '';
   if (!pts.length) return tabs;
-  return tabs + trendHTML('ex:'+name, pts, { label:`${name}の${M.label}`, unit: m==='r' ? unitOf(name) : M.unit, fmt:M.fmt, low:M.low,
+  return tabs + trendHTML('ex:'+name, pts, { label:`${name}の${M.label}`, unit: m==='r'||m==='n' ? unitOf(name) : M.unit, fmt:M.fmt, low:M.low,
     key: pts.length<2 ? '次にやると、線でつながります' : M.low ? '上に行くほど速い' : '' });
 }
 function exBestText(name, all){
@@ -2895,7 +2884,7 @@ function renderHistory() {
       return `<div class="sess-row${open?' open':''}" data-k="d${d.k}">
           <div class="sess-date"><div class="sess-day-num">${t.getDate()}</div><div class="sess-day-name">${DAY[t.getDay()]}</div></div>
           <div class="sess-info"><div class="sess-name">${esc(name)}${d.isToday?'<span class="sess-today">今日</span>':''}</div>
-            <div class="sess-vol">${d.vol.toLocaleString()} kg${d.sets.length?` · ${d.sets.length}セット`:''}</div></div>
+            <div class="sess-vol">${d.sets.length ? [totalText(d.sets), d.sets.length+'セット'].filter(Boolean).join(' · ') : d.vol.toLocaleString()+'kg'}</div></div>
           <div class="sess-chev">›</div></div>${detail}`;
     }).join('')).join('');
   } else if (histMode === 'weight') {
@@ -2918,8 +2907,7 @@ function renderHistory() {
           <div class="sess-chev">›</div></div>${detail}`;
     }).join('');
   }
-  const note = histMode==='weight' ? '' : `<div class="hist-note">${(state.weights||[]).length ? BW_NOTE : '体重を記録すると、腕立て・懸垂・腹筋なども重さに換算して合計に入ります（「体重72キロ」と言うだけ）'}</div>`;
-  body.innerHTML = head + html + note;
+  body.innerHTML = head + html;
   body.querySelectorAll('.hist-tab').forEach(b => b.onclick = () => { histMode = b.dataset.m; renderHistory(); });
   bindWeightRange(body, renderHistory);
   body.querySelectorAll('.wh-del').forEach(b => b.onclick = () => {
@@ -5110,7 +5098,7 @@ async function processTranscript(text, meta){
     return;
   }
   if (strip(text)) lastVoiceSegAt = Date.now();   // 声として認識された（音楽の区間はここまで来ない）
-  { // 「体重72キロ」＝体重の記録（セットではない）。自重種目の重さ換算に使う
+  { // 「体重72キロ」＝体重の記録（セットではない）。推移のグラフに使う
     const bm = normalizeNumbers(text).match(/体重\s*(?:は)?\s*(\d{2,3}(?:\.\d)?)\s*(?:キロ|きろ|kg|ｋｇ|㎏)?/);
     if (bm) { const v = parseFloat(bm[1]); if (v >= 30 && v <= 250) {
       state.weights.push({ ts: Date.now(), value: v }); saveState(); vsUtt(text, '体重を記録');
@@ -5264,6 +5252,18 @@ async function processTranscript(text, meta){
   if(!saidEx && parsed.weight!=null && parsed.exercise && EX_BY_NAME[parsed.exercise] && EX_BY_NAME[parsed.exercise].bw){
     const back = todaySets().slice().reverse().find(x=>x.exercise && !(EX_BY_NAME[x.exercise]||{}).bw && x.exercise!==parsed.exercise);
     if(back){ logEvent(`自重の${parsed.exercise}に重量 → 直前の${back.exercise}として記録`); vsUtt(text, '自重種目に重量→直前の種目に戻す', parsed.exercise+'→'+back.exercise); parsed.exercise = back.exercise; }
+  }
+  // スクワット・ランジは、家では自重、ジムでは重りでやる。今日まだ重さを言っていないのに回数だけなら自重とみなす
+  // （前回のジムの重さを付けると、持っていない重さが記録される）。逆に、自重の途中で重さを言ったら重りの方へ
+  if(parsed.exercise && !parsed.repeat && !parsed.weightDelta){
+    // 自重をよくやる人は「スクワット」だけでも自重側に当たる。「自重」と言っていなければ、いったん重り側に戻してから今日の記録で決める
+    const base = BW_TWIN[parsed.exercise];
+    if(saidEx && base && text.includes(base) && !/自重|エア|ボディ/.test(text)) parsed.exercise = base;
+    const heavy = BW_TWIN[parsed.exercise], light = Object.keys(BW_TWIN).find(k=>BW_TWIN[k]===parsed.exercise);
+    if(heavy && parsed.weight!=null) parsed.exercise = heavy;
+    else if(light && parsed.weight==null && parsed.reps!=null && !todaySets().some(x=>x.exercise===parsed.exercise && x.weight>0)){
+      logEvent(`重さなしの${parsed.exercise} → ${light}として記録`); parsed.exercise = light;
+    }
   }
   if(parsed.exercise) state.lastExercise=parsed.exercise;
 
@@ -6110,7 +6110,7 @@ function buildReport(){
   const durMin = first && last ? Math.max(0, (last.ts - first.ts)/60000) : 0;
   const km = Math.round(sets.reduce((a,x)=>a+(x.km||0),0)*100)/100;
   const R = { sets:sets.length, reps, vol, km, exs, durMin, dateStr:'', cards:[] };
-  R.hero = !vol && km ? { lab:'今日の距離', val:km, unit:'km' } : { lab:'今日の総挙上量', val:Math.round(vol), unit:'kg' };
+  R.hero = !vol && km ? { lab:'今日の距離', val:km, unit:'km' } : !vol && reps ? { lab:'今日の回数', val:reps, unit:'回' } : !vol ? { lab:'今日のセット', val:sets.length, unit:'セット' } : { lab:'今日の総挙上量', val:Math.round(vol), unit:'kg' };
   const d = new Date(); R.dateStr = `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()}（${DAY[d.getDay()]}）`;
   R.cmp = pickCompare(vol, cfg.compareTheme);
 
@@ -6218,6 +6218,8 @@ function buildReport(){
   }
   const runs = sets.filter(x=>x.km!=null), timed = runs.filter(x=>x.seconds>0);
   R.pace = timed.length ? timed.reduce((a,x)=>a+x.seconds,0)/timed.reduce((a,x)=>a+x.km,0) : null;
+  // 真ん中の数字。大きく出した回数と同じ物は繰り返さない
+  R.tile2 = !reps && R.pace ? [fmtPace(R.pace),'1kmあたり'] : vol && reps ? [reps,'総レップ'] : [exs.length,'種目'];
   if (runs.length) R.cards.unshift(runCard(runs, t0));
   R.n27 = new Date().getFullYear()===2027 ? count27(workoutDays()) : 0;
   R.wit = finishWit(R, sets, t0); R.flow = finishFlow(R, sets, t0);
@@ -6247,11 +6249,11 @@ function showFinish(R){
     <div class="fin-head">${esc(R.head)}</div>
     <div class="fin-wit" id="finWit"><p>${esc(R.wit.text)}</p>${R.flow ? `<div class="fin-flow">${esc(R.flow)}</div>` : ''}</div>
     <div class="fin-hero"><div class="lab">${R.hero.lab}</div><div class="fin-vol"><span id="finVol" data-v="${R.hero.val}">0</span><small>${R.hero.unit}</small></div>
-      <div class="fin-eq">${R.vol > 0 ? `${esc(cm.name)} <em>${fmtRatio(cm.ratio)}${cm.c}分</em>` : R.km ? '' : '重量の記録はありませんでした'}</div>
+      <div class="fin-eq">${R.vol > 0 ? `${esc(cm.name)} <em>${fmtRatio(cm.ratio)}${cm.c}分</em>` : ''}</div>
       ${cm.next && R.vol > 0 ? `<div class="fin-next">あと ${cm.next.need.toLocaleString()}kg で ${esc(cm.next.name)} 1${cm.next.c}分</div>` : ''}</div>
     ${R.n27 ? `<div class="fin-27"><div class="lab">2027年 ${R.n27}回目${R.n27<27?`（27回まで、あと${27-R.n27}回）`:R.n27===27?'　27回達成':''}</div>${plates27(R.n27)}</div>` : ''}
     <div class="fin-tiles"><div class="fin-tile"><div class="v">${R.sets}</div><div class="k">セット</div></div>
-      <div class="fin-tile"><div class="v">${!R.reps && R.pace ? fmtPace(R.pace) : R.reps}</div><div class="k">${!R.reps && R.pace ? '1kmあたり' : '総レップ'}</div></div>
+      <div class="fin-tile"><div class="v">${R.tile2[0]}</div><div class="k">${R.tile2[1]}</div></div>
       <div class="fin-tile"><div class="v">${R.durMin >= 1 ? fmtMS(R.durMin*60).replace(/^(\d+):(\d+)$/, '$1分') : '—'}</div><div class="k">所要時間</div></div></div>
     ${API_BASE ? `<div class="fin-ask" id="finAsk"><div class="q">今日の聞き取りはどうでしたか？</div><div class="chips"><button data-r="3">ばっちり</button><button data-r="2">惜しい</button><button data-r="1">ダメだった</button></div></div>` : ''}
     <div id="finCards" class="fold">${rankedCards(R).map(cardHTML).join('')}</div>
@@ -6339,7 +6341,7 @@ async function buildFinishImage(R){
   if(R.vol>0){ g.fillStyle='#fff'; g.font='600 46px '+sans; const lead=cm.name+'  ', lw=g.measureText(lead).width; g.fillText(lead,90,y+365);
   g.fillStyle='#F3F1EC'; g.fillText(`${fmtRatio(cm.ratio)}${cm.c}分`,90+lw,y+365); }
   // 3つの数字
-  const tiles=[[R.sets,'セット'],!R.reps && R.pace ? [fmtPace(R.pace),'1kmあたり'] : [R.reps,'総レップ'],[R.durMin>=1?Math.round(R.durMin)+'分':'—','所要時間']];
+  const tiles=[[R.sets,'セット'],R.tile2,[R.durMin>=1?Math.round(R.durMin)+'分':'—','所要時間']];
   tiles.forEach(([v,k],i)=>{ const x=90+i*300; g.fillStyle='rgba(255,255,255,0.07)'; g.beginPath(); g.roundRect(x,y+410,270,130,18); g.fill();
     g.fillStyle='#fff'; g.font='600 60px '+mono; g.fillText(String(v),x+24,y+478); g.fillStyle='rgba(255,255,255,0.55)'; g.font='400 26px '+sans; g.fillText(k,x+24,y+520); });
   // 2027年の27枚のプレート
